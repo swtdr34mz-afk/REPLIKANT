@@ -13,13 +13,20 @@ dunkler, dünner, Wandern, Flackern, mehr Sättigung), DUCK (Hüllkurve am Einga
 OSC (Feedback rampt auf 1,12, tanh begrenzt). MIX: Mitte beide voll, rechts nur Wet (Send). TRAILS beim Bypass.
 Notnetz −0,3 dBFS, NaN → Neustart, Schlaf nach 0,5 s Stille. CPU < 1 % eines Kerns.
 
+## Analog-Klang (16.12., Toms „klingt basic“)
+Vorstufe (asymmetrisch, gerade Obertöne) nur in die Linien; BBD-Sample&Hold am Clock (Körnung bei langen Zeiten);
+Tape-Stufe auf jeder Wiederholung (Pre-/De-Emphasis 2,8 kHz, Sättigung mit Hysterese, Kopf-Buckel 42–95 Hz),
+Wow 0,55/0,61 Hz 0,11 %, Flutter 6,3/6,7 Hz 0,035 %, Rauschen an den Pegel gekoppelt. CPU 1,3 %. Demo-Quelle: sig::stabs.
+
 ## GUI (src/PluginEditor.cpp, src/ui/Holo.h)
 Meraki-Layout: links THE LINES (FEEDBACK L, MIX mit Skala, FEEDBACK R / MOD, TIME, TONE; Kippschalter DIV L, FEEDBACK PATH,
 MOD // TIME, DIV R mit gezeichneten Noten), rechts REPLICANT (Display mit Echo-Scope L/R + PROGRAM-Encoder; SMOG, LIFESPAN,
 DUCK, MOD RATE; WAVE, PHASE, SYNC, TRAILS), unten die Platte mit Auge-Emblem, Schriftzug, BYPASS, FREEZE, TAP / OSC.
 Knöpfe: sr_metal::goldKnob (getraced: Diamant-Rändel, gezahnter Goldring, gedrehte Oberseite). Toms Wunsch 16.12.:
 alles als Hologramm wie die D4WN-Assistentin → holo::face (Hintergrund) und holo::part (Teile): Cyan 0x00D4FF, Kanten hell,
-Scanlines, Bloom, Doppelbild; HoloFx: Lichtband alle 7 s, Glitch alle 8–17 s. Plattenfarben A/B/C (rot/petrol/orange) waren
+Scanlines, Bloom, Doppelbild; Störungen (Toms Referenz „Hologram Glitch“): Aussetzer-Flecken, Zeilenrisse, waagerechte
+Lichtschlieren, Magenta-Versatz, Staubkörner, Pixelrauschen – keine Sonnenstrahlen (abgelehnt). Logo/Schriftzug mittig (x 700) als
+Licht (lightLogo, vor der Projektion gezeichnet). HoloFx: Lichtband alle 7 s, Glitch-Slice alle 8–17 s. Plattenfarben A/B/C (rot/petrol/orange) waren
 die Vorschau davor (RPL_PLATE), im Hologramm egal.
 ? und Ko-fi in einer Lücke der oberen Rahmenlinie rechts von REPLICANT.
 

@@ -20,6 +20,59 @@ inline float smooth(float a, float b, float x)
     return t * t * (3.0f - 2.0f * t);
 }
 
+/* ---- the projection's faults: dropouts, torn rows, dust (all in panel units, the same at any window size) ---- */
+inline float hash(int x, int y, int s)
+{
+    unsigned h = (unsigned)x * 374761393u + (unsigned)y * 668265263u + (unsigned)s * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return (float)((h ^ (h >> 16)) & 0xffffff) / 16777215.0f;
+}
+inline float vnoise(float x, float y, int s)
+{
+    const int ix = (int)std::floor(x), iy = (int)std::floor(y);
+    float fx = x - (float)ix, fy = y - (float)iy;
+    fx = fx * fx * (3 - 2 * fx), fy = fy * fy * (3 - 2 * fy);
+    const float a = hash(ix, iy, s), b = hash(ix + 1, iy, s), c = hash(ix, iy + 1, s), d = hash(ix + 1, iy + 1, s);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+/* a torn row: now and then a band of rows slips sideways (units) */
+inline float tear(float uy)
+{
+    const float band = vnoise(uy * 0.045f, 3.0f, 11), thin = hash((int)std::floor(uy / 1.5f), 5, 13);
+    float d = band > 0.8f ? (vnoise(uy * 0.5f, 7.0f, 12) - 0.5f) * 5.0f * smooth(0.8f, 0.88f, band) : 0.0f;
+    if (thin > 0.965f)   /* (single thin rows slipped, as a glitching projection does) */
+        d += (hash((int)std::floor(uy / 1.5f), 6, 14) - 0.5f) * 9.0f;
+    return d;
+}
+/* how much of the light gets through here: the projection drops out in patches, so no line runs through whole */
+inline float gaps(float ux, float uy)
+{
+    const float big = vnoise(ux * 0.07f, uy * 0.07f, 21), fine = vnoise(ux * 0.22f, uy * 1.6f, 22);
+    const float row = vnoise(uy * 0.7f, 1.0f, 23);   /* (interference: thin rows weaker) */
+    return (0.5f + 0.5f * smooth(0.1f, 0.22f, big)) * (0.62f + 0.38f * smooth(0.12f, 0.3f, fine)) * (0.8f + 0.2f * row);
+}
+/* dust in the air: a grain per cell (some bright, lit in the sun; a few dark ones in front of the light) */
+inline float dust(float ux, float uy, float &dark)
+{
+    const float cell = 9.0f;
+    const int cx = (int)std::floor(ux / cell), cy = (int)std::floor(uy / cell);
+    const float h = hash(cx, cy, 41);
+    dark = 0.0f;
+    if (h > 0.55f)
+        return 0.0f;
+    const float px = ((float)cx + 0.15f + 0.7f * hash(cx, cy, 42)) * cell, py = ((float)cy + 0.15f + 0.7f * hash(cx, cy, 43)) * cell;
+    const float r = 0.35f + 1.1f * hash(cx, cy, 44) * hash(cx, cy, 45);
+    const float d2 = ((ux - px) * (ux - px) + (uy - py) * (uy - py)) / (r * r);
+    if (d2 > 4.0f)
+        return 0.0f;
+    const float v = std::exp(-d2 * 1.6f);
+    if (h < 0.06f) {
+        dark = v * 0.6f;
+        return 0.0f;
+    }
+    return v * (0.25f + 0.75f * hash(cx, cy, 46));
+}
+
 /* luminance -> light: deep blue .. cyan .. white, and how strongly it shines */
 struct Light { float r, g, b, k; };
 inline Light light(float lum, float edge)
@@ -70,17 +123,66 @@ template <class INSIDE> void face(juce::Image &img, float unitsPerPx, INSIDE ins
         for (int x = 0; x < W; x++) {
             const size_t i = (size_t)y * (size_t)W + (size_t)x;
             const float ux = (float)x * unitsPerPx, uy = (float)y * unitsPerPx;
-            if (!inside(ux, uy)) {
-                R[i] = nr, G[i] = ng, B[i] = nb;
+            /* dust in the projector's light, over everything (the night too) */
+            float dk = 0.0f;
+            const float grain = dust(ux, uy, dk) * 0.35f;
+            const float air = 0.0f;
+            const float sx = ux + tear(uy);   /* (a torn row shows the picture shifted) */
+            if (!inside(sx, uy)) {
+                R[i] = nr + air * 0.55f + grain * 0.5f, G[i] = ng + air * 0.8f + grain * 0.75f, B[i] = nb + air + grain * 0.85f;
                 continue;
             }
-            const auto l = light(lum[i], edgeAt(lum, W, H, x, y, unitsPerPx));
-            const float k = l.k * scan(uy);
-            R[i] = nr + l.r * k * 0.7f, G[i] = ng + l.g * k * 0.7f, B[i] = nb + l.b * k * 0.7f;
+            const int xs = juce::jlimit(0, W - 1, (int)std::lround(sx / unitsPerPx));
+            const size_t is = (size_t)y * (size_t)W + (size_t)xs;
+            const auto l = light(lum[is], edgeAt(lum, W, H, xs, y, unitsPerPx));
+            const float k = l.k * scan(uy) * gaps(sx, uy) * (1.0f - dk);
+            R[i] = nr + l.r * k * 0.7f + air * 0.55f + grain * 0.5f, G[i] = ng + l.g * k * 0.7f + air * 0.8f + grain * 0.75f,
+            B[i] = nb + l.b * k * 0.7f + air + grain * 0.85f;
             const float hot = clamp01(k - 0.55f);
             const size_t q = (size_t)(y / 4) * (size_t)qw + (size_t)(x / 4);
             qr[q] += l.r * hot / 16.0f, qg[q] += l.g * hot / 16.0f, qb[q] += l.b * hot / 16.0f;
         }
+    /* the glitch: light smeared sideways out of the bright parts, in some rows (a streak per row, fading) */
+    for (int y = 0; y < H; y++) {
+        const float uy = (float)y * unitsPerPx;
+        const float rowS = smooth(0.5f, 0.75f, vnoise(uy * 0.22f, 5.0f, 51)) * (0.4f + 0.6f * hash((int)(uy / 1.5f), 9, 52));
+        if (rowS < 0.02f)
+            continue;
+        const float decR = std::exp(-unitsPerPx / 30.0f), decL = std::exp(-unitsPerPx / 12.0f);
+        std::vector<float> br((size_t)W), tr((size_t)W);
+        for (int x = 0; x < W; x++) {
+            const size_t i = (size_t)y * W + x;
+            br[(size_t)x] = juce::jmax(0.0f, (R[i] + G[i] + B[i]) / 3.0f - 0.25f);
+        }
+        float t = 0;
+        for (int x = 0; x < W; x++)
+            tr[(size_t)x] = t = juce::jmax(br[(size_t)x], t * decR);
+        t = 0;
+        for (int x = W - 1; x >= 0; x--) {
+            t = juce::jmax(br[(size_t)x], t * decL);
+            const float add = (juce::jmax(t, tr[(size_t)x]) - br[(size_t)x]) * rowS * 0.75f;
+            const size_t i = (size_t)y * W + x;
+            R[i] += add * 0.55f, G[i] += add * 0.95f, B[i] += add;
+        }
+    }
+    /* the colour split: a faint magenta image a few units to the right, and a grain of noise here and there */
+    {
+        const int off = juce::jmax(1, (int)std::lround(4.0f / unitsPerPx));
+        std::vector<float> mag((size_t)W * H);
+        for (size_t i = 0; i < mag.size(); i++)
+            mag[i] = juce::jmax(0.0f, (R[i] + G[i] + B[i]) / 3.0f - 0.12f);
+        for (int y = 0; y < H; y++)
+            for (int x = W - 1; x >= off; x--) {
+                const size_t i = (size_t)y * W + x;
+                const float m = mag[i - (size_t)off] * 0.22f;
+                R[i] += m * 0.75f, B[i] += m * 0.55f, G[i] -= m * 0.15f;
+                const float n = hash(x, y, 61);
+                if (n > 0.9975f) {
+                    const float sp = 0.25f * (n - 0.9975f) / 0.0025f;
+                    R[i] += sp * 0.6f, G[i] += sp, B[i] += sp;
+                }
+            }
+    }
     /* the bloom: the quarter-size copy blurred (three box passes each way), added */
     auto blur = [&](std::vector<float> &v) {
         const int rad = juce::jmax(1, (int)std::lround(5.0f / juce::jmax(0.25f, unitsPerPx * 4.0f)));
@@ -122,7 +224,7 @@ template <class INSIDE> void face(juce::Image &img, float unitsPerPx, INSIDE ins
 
 /* a part (a picture with alpha: a knob, a toggle, a footswitch): the same light, see-through where it is dark.
    y0Units: where the picture's top sits on the panel (so its scanlines run on with the face's) */
-inline juce::Image part(const juce::Image &src, float unitsPerPx, float y0Units)
+inline juce::Image part(const juce::Image &src, float unitsPerPx, float y0Units, float x0Units = 0.0f)
 {
     const int W = src.getWidth(), H = src.getHeight();
     juce::Image out(juce::Image::ARGB, W, H, true);
@@ -148,7 +250,8 @@ inline juce::Image part(const juce::Image &src, float unitsPerPx, float y0Units)
             const float l0 = lum[i] / juce::jmax(0.05f, a);
             const auto l = light(l0, edgeAt(lum, W, H, x, y, unitsPerPx));
             const float solid = smooth(0.55f, 0.95f, a);   /* the part itself, not its shadow */
-            const float k = juce::jmin(1.0f, l.k * 0.72f * scan(y0Units + (float)y * unitsPerPx)) * solid;
+            const float ux = x0Units + (float)x * unitsPerPx, uy = y0Units + (float)y * unitsPerPx;
+            const float k = juce::jmin(1.0f, l.k * 0.72f * scan(uy) * gaps(ux, uy)) * solid;
             const float aa = clamp01(k * 0.9f + 0.1f * solid);
             bd.setPixelColour(x, y, juce::Colour::fromFloatRGBA(juce::jmin(1.0f, l.r * k / juce::jmax(0.01f, aa) * 1.1f),
                                                                  juce::jmin(1.0f, l.g * k / juce::jmax(0.01f, aa) * 1.1f),

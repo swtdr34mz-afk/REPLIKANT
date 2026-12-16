@@ -67,7 +67,7 @@ int main(int argc, char **argv)
     int sr = 48000;
     std::vector<float> L, R;
     if (argc > 2 ? !readWav(argv[2], L, R, sr) : true)
-        sig::plucks(L, R, (float)sr, 8.0f);
+        sig::stabs(L, R, (float)sr, 10.0f);
     wav(out + "/00-dry.wav", L, R, sr);
     for (int p = 0; p < rpl::numPresets(); ++p) {
         rpl::Engine e;

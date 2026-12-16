@@ -62,7 +62,7 @@ const juce::Rectangle<float> PLATE_R(76, 600, 1248, 246);
 constexpr float SEP_Y = 584.0f;
 constexpr float FS_K = 1.4f, FS_Y = 766.0f, LED_Y = 646.0f;
 constexpr float FS_X[3] = {200.0f, 1010.0f, 1200.0f};   /* BYPASS, FREEZE, TAP / OSC */
-constexpr float LOGO_X = 605.0f;
+constexpr float LOGO_X = 700.0f;   /* (the plate's middle, under the eye in the line above) */
 
 bool hostMenu(juce::Component &c, const juce::MouseEvent &e, juce::RangedAudioParameter *p)
 {
@@ -187,7 +187,7 @@ public:
     {
         const float sc = pixelScale(g);
         if (img.isNull() || (sc != imgSc && !panel.resizing())) {
-            img = holo::part(sr_metal::goldKnob(R(), variant, wear, FACE, sc), 1.0f / sc, (float)getY());
+            img = holo::part(sr_metal::goldKnob(R(), variant, wear, FACE, sc), 1.0f / sc, (float)getY(), (float)getX());
             imgSc = sc;
         }
         g.drawImage(img, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
@@ -325,7 +325,7 @@ public:
             imgSc = sc;
         }
         if (imgs[(size_t)pos].isNull())
-            imgs[(size_t)pos] = holo::part(sr_metal::toggle(pos, 3, variant, FACE, sc), TG_K / sc, (float)getY());
+            imgs[(size_t)pos] = holo::part(sr_metal::toggle(pos, 3, variant, FACE, sc), TG_K / sc, (float)getY(), (float)getX());
         g.drawImage(imgs[(size_t)pos], getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
     }
     void poll() override
@@ -400,7 +400,7 @@ public:
         }
         auto &im = imgs[down ? 1 : 0];
         if (im.isNull())
-            im = holo::part(sr_metal::footswitch(down, kind == bypass ? 1 : kind == freeze ? 2 : 4, PLATE, sc), FS_K / sc, (float)getY());
+            im = holo::part(sr_metal::footswitch(down, kind == bypass ? 1 : kind == freeze ? 2 : 4, PLATE, sc), FS_K / sc, (float)getY(), (float)getX());
         g.drawImage(im, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
     }
     void poll() override {}
@@ -488,7 +488,7 @@ public:
     {
         const float sc = pixelScale(g);
         if (img.isNull() || (sc != imgSc && !panel.resizing())) {
-            img = holo::part(sr_metal::goldKnob(D * 0.5f, 77, 0.6f, FACE, sc), 1.0f / sc, (float)getY());
+            img = holo::part(sr_metal::goldKnob(D * 0.5f, 77, 0.6f, FACE, sc), 1.0f / sc, (float)getY(), (float)getX());
             imgSc = sc;
         }
         g.drawImage(img, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
@@ -945,6 +945,7 @@ void Panel::paint(juce::Graphics &g)
         gg.addTransform(juce::AffineTransform::scale(sc));
         bgScale = sc;
         renderBackground(gg);
+        lightLogo(gg);   /* (the name in light: then through the same projection and its faults) */
         /* all of it as projected light; outside the box only the night */
         holo::face(bg, 1.0f / sc, [](float x, float y) {
             const float r = 40.0f;
@@ -1074,13 +1075,86 @@ void Panel::printPlate(juce::Graphics &g, float sc)
     for (int i = 0; i < 3; i++)
         sui::print(g, names[i], juce::Rectangle<float>(200.0f, 16.0f).withCentre({FS_X[i], fr.getBottom()}), 13.0f, juce::Justification::centred, CREAM, 0.12f);
 
-    /* the emblem, the name, the line under it */
-    eye(g, {LOGO_X, 650.0f}, 112.0f, GOLD, PLATE.darker(0.1f));
-    auto word = textPath(sui::font(sui::Face::wide, 50.0f), "REPLIKANT", {LOGO_X, 718.0f}, 0.1f);
-    g.setColour(GOLD);
-    g.fillPath(word);
-    flakes(g, word, PLATE.darker(0.05f), 90, 5u);
-    sui::print(g, "STEREO  ANALOG  DELAY", juce::Rectangle<float>(500.0f, 18.0f).withCentre({LOGO_X, 768.0f}), 15.0f, juce::Justification::centred, CREAM, 0.16f);
+}
+
+
+/* the emblem and the name written in light, after the projection: a wide soft bloom, a cyan body, a white-hot core;
+   cut by the scanlines, dropping out in places, a row torn sideways - a hologram with faults */
+void Panel::lightLogo(juce::Graphics &g)
+{
+    auto light = [&](const juce::Path &p, float core, juce::uint32 seed) {
+        /* the bloom: wider and fainter strokes */
+        for (auto [w, a] : {std::pair{22.0f, 0.035f}, {13.0f, 0.06f}, {7.0f, 0.10f}, {3.5f, 0.18f}}) {
+            g.setColour(holo::GLOW.withAlpha(a));
+            g.strokePath(p, juce::PathStrokeType(w * core, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        juce::Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(p);
+        auto b = p.getBounds().expanded(4.0f);
+        /* the body: cyan, white at the core (the middle rows) */
+        juce::ColourGradient cg(holo::GLOW.withAlpha(0.85f), 0, b.getY(), holo::GLOW.withAlpha(0.85f), 0, b.getBottom(), false);
+        cg.addColour(0.5, juce::Colour(0xffe8fcff));
+        g.setGradientFill(cg);
+        g.fillRect(b);
+        /* the faults: scanlines, patches where the light drops out, a few grains of dust in front */
+        g.setColour(holo::NIGHT.withAlpha(0.55f));
+        for (float y = std::floor(b.getY() / 3.0f) * 3.0f; y < b.getBottom(); y += 3.0f)
+            g.fillRect(b.getX(), y + 1.6f, b.getWidth(), 1.0f);
+        juce::Random r((juce::int64)seed);
+        for (int i = 0; i < 14; i++) {
+            const float x = b.getX() + r.nextFloat() * b.getWidth(), y = b.getY() + r.nextFloat() * b.getHeight();
+            g.setColour(holo::NIGHT.withAlpha(0.35f + 0.5f * r.nextFloat()));
+            g.fillRect(x, y, 6.0f + 40.0f * r.nextFloat(), 1.0f + 3.0f * r.nextFloat());
+        }
+    };
+    /* the eye */
+    juce::Path eyeP;
+    {
+        const juce::Point<float> c(LOGO_X, 648.0f);
+        const float w = 120.0f, h = w * 0.42f, ir = h * 0.62f;
+        juce::Path lid;
+        lid.startNewSubPath(c.x - w * 0.5f, c.y);
+        lid.quadraticTo(c.x, c.y - h * 1.05f, c.x + w * 0.5f, c.y);
+        lid.quadraticTo(c.x, c.y + h * 1.05f, c.x - w * 0.5f, c.y);
+        lid.closeSubPath();
+        juce::PathStrokeType(2.6f).createStrokedPath(eyeP, lid);
+        for (int ring = 0; ring < 6; ring++) {
+            const float rr = ir * (0.36f + 0.12f * (float)ring);
+            const int n = (int)(2.0f * PI * rr / (ir * 0.12f));
+            const float dot = ir * (0.075f - 0.008f * (float)ring);
+            for (int i = 0; i < n; i++) {
+                const float a = 2.0f * PI * ((float)i + 0.5f * (float)(ring % 2)) / (float)n;
+                eyeP.addEllipse(juce::Rectangle<float>(2 * dot, 2 * dot).withCentre({c.x + std::cos(a) * rr, c.y + std::sin(a) * rr}));
+            }
+        }
+        eyeP.addEllipse(juce::Rectangle<float>(ir * 0.5f, ir * 0.5f).withCentre(c));
+    }
+    light(eyeP, 0.6f, 7u);
+    /* the name: one row torn a little sideways */
+    juce::GlyphArrangement ga;
+    ga.addLineOfText(sui::font(sui::Face::wide, 52.0f).withExtraKerningFactor(0.1f), "REPLIKANT", 0, 0);
+    juce::Path word;
+    ga.createPath(word);
+    auto bb = word.getBounds();
+    word.applyTransform(juce::AffineTransform::translation(LOGO_X - bb.getCentreX(), 716.0f - bb.getCentreY()));
+    {
+        auto wb = word.getBounds();
+        const float ty = wb.getY() + wb.getHeight() * 0.62f;
+        light(word, 1.0f, 9u);
+        /* the torn row: a thin band of the word shown again a few units to the side, the band itself darker */
+        juce::Graphics::ScopedSaveState ss(g);
+        g.reduceClipRegion(juce::Rectangle<float>(wb.getX() - 30, ty, wb.getWidth() + 60, 3.0f).toNearestInt());
+        g.setColour(juce::Colour(0xffe8fcff).withAlpha(0.55f));
+        g.fillPath(word, juce::AffineTransform::translation(9.0f, 0.0f));
+    }
+    /* the line under it, quieter */
+    juce::GlyphArrangement gb;
+    gb.addLineOfText(sui::font(sui::Face::wide, 15.0f).withExtraKerningFactor(0.3f), "STEREO  ANALOG  DELAY", 0, 0);
+    juce::Path sub;
+    gb.createPath(sub);
+    auto sb = sub.getBounds();
+    sub.applyTransform(juce::AffineTransform::translation(LOGO_X - sb.getCentreX(), 766.0f - sb.getCentreY()));
+    light(sub, 0.45f, 13u);
 }
 
 void Panel::renderBackground(juce::Graphics &g)

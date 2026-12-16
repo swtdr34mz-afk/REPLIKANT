@@ -167,6 +167,10 @@ struct Line {
     float yRaw = 0;             /* the same before the read side's filters (for FREEZE) */
     float wander = 0, wanderT = 0, flick = 1, flickT = 1;
     float pk = 0;
+    /* the analog flavour: the tape stage on the way out (pre-/de-emphasis round a saturation with a memory, the
+       head's bass bump), wow and flutter, the chips' sample-and-hold at their clock */
+    OnePole emph, deemph, bump1, bump2;
+    float hyst = 0, wowPh = 0, flPh = 0, shPh = 0, shVal = 0;
     void init(int n, float sr, int side)
     {
         int s = 1;
@@ -186,6 +190,8 @@ struct Line {
         std::fill(b.begin(), b.end(), 0.0f);
         w = 0;
         aa.clear(), recon.clear(), tilt.clear(), hp.clear(), age.clear();
+        emph.clear(), deemph.clear(), bump1.clear(), bump2.clear();
+        hyst = shVal = 0;
         for (auto &a : ap)
             a.clear();
         y = yRaw = 0;
@@ -221,6 +227,7 @@ struct Engine::Impl {
     float targetD[2] = {}, lineT[2] = {420, 420};
     float fbk[2] = {}, depthS = 0, rateHz = 1, ap_g = 0, gl = 1, gh = 1, lifeDrive = 1, lifeMix = 0, noiseAmt = 0;
     float flickAmt = 0, wanderAmt[2] = {};
+    float clockInc[2] = {1, 1}, tapeDrive = 1.6f, hystA = 1, wowA = 0, flA = 0;
     float glideA = 0, wanderA = 0, flickA = 0;
 
     /* smoothed */
@@ -243,6 +250,9 @@ struct Engine::Impl {
         for (int s = 0; s < 2; ++s)
             ln[s].init((int)(MAX_SECONDS * sr) + 64, sr, s);
         glideA = coef(110.0f, sr);
+        hystA = coef(0.09f, sr);
+        wowA = 0.0011f * sr / (TWO_PI * 0.55f);   /* (wow: 0.11 % pitch at about half a hertz) */
+        flA = 0.00035f * sr / (TWO_PI * 6.3f);    /* (flutter: 0.035 % at 6 Hz) */
         wanderA = coef(900.0f, sr);
         flickA = coef(60.0f, sr);
         reset();
@@ -297,6 +307,11 @@ struct Engine::Impl {
             l.hp.set(38.0f + 260.0f * life * life, sr);
             l.age.set(logmap(1.0f - life, 1400.0f, 16000.0f), sr);
             l.tilt.set(850.0f, sr);
+            l.emph.set(2800.0f, sr);
+            l.deemph.set(2800.0f, sr);
+            l.bump1.set(95.0f, sr);
+            l.bump2.set(42.0f, sr);
+            clockInc[s] = fclk / sr;
             fbk[s] = 1.05f * std::pow(p[s == 0 ? FBL : FBR], 0.85f);
             wanderAmt[s] = life * (0.0008f * sr + 0.004f * Ts * sr);
         }
@@ -307,7 +322,25 @@ struct Engine::Impl {
         lifeDrive = 1.0f + 0.9f * life;
         lifeMix = std::min(1.0f, life * 3.0f);
         flickAmt = 0.22f * life;
-        noiseAmt = 1.5e-4f * (0.4f + life);
+        noiseAmt = 2.2e-4f * (0.5f + life);
+        tapeDrive = 1.7f + 1.6f * life;
+    }
+
+    float preamp(float x) const
+    {
+        constexpr float B = 0.08f;
+        return (ftanh(1.3f * x + B) - ftanh(B)) / 1.3f;
+    }
+    /* the tape: highs lifted into a saturation that remembers a little (hysteresis), then lowered again; the head's
+       bump round 70 Hz. Every repeat goes through it once more: warmer, rounder, more glue */
+    float tape(Line &l, float x)
+    {
+        const float pre = x + 0.7f * (x - l.emph.lp(x));
+        l.hyst += (pre - l.hyst) * hystA;
+        const float v = 0.75f * pre + 0.25f * l.hyst;
+        const float sat = ftanh(tapeDrive * v) / tapeDrive;
+        const float de = sat - 0.41f * (sat - l.deemph.lp(sat));
+        return de + 0.22f * (l.bump1.lp(de) - l.bump2.lp(de));
     }
 
     float lfoValue(float ph, int s)
@@ -390,10 +423,16 @@ struct Engine::Impl {
                 if (rng.next() > 0.9995f)
                     l.wanderT = rng.next();
                 l.wander += (l.wanderT - l.wander) * wanderA;
-                const float modS = depth * (0.0025f * sr + 0.006f * l.D) * lfoOut[s] + wanderAmt[s] * l.wander * (1.0f - frzSm);
+                l.wowPh += (s ? 0.61f : 0.55f) / sr;
+                l.flPh += (s ? 6.7f : 6.3f) / sr;
+                if (l.wowPh >= 1.0f) l.wowPh -= 1.0f;
+                if (l.flPh >= 1.0f) l.flPh -= 1.0f;
+                const float wf = wowA * (std::sin(TWO_PI * l.wowPh) + 0.35f * l.wander) + flA * std::sin(TWO_PI * l.flPh);
+                const float modS = depth * (0.0025f * sr + 0.006f * l.D) * lfoOut[s] + wanderAmt[s] * l.wander * (1.0f - frzSm)
+                                 + wf * (1.0f - frzSm);
                 const float r = l.read(std::max(4.0f, l.D + modS));
                 l.yRaw = r;
-                const float rc = l.recon.lp(r);
+                const float rc = tape(l, l.recon.lp(r));
                 const float lo = l.tilt.lp(rc);
                 l.y = gl * lo + gh * (rc - lo);
             }
@@ -407,7 +446,8 @@ struct Engine::Impl {
             float loopY[2];
             for (int s = 0; s < 2; ++s)   /* frozen, the loop takes the line's raw output: nothing lost per pass */
                 loopY[s] = ln[s].y + (ln[s].yRaw - ln[s].y) * frzSm;
-            const float mono = 0.5f * (xl + xr);
+            /* the input stage: a preamp that leans a little (even harmonics), only on the way into the lines */
+            const float pl = preamp(xl), pr = preamp(xr), mono = 0.5f * (pl + pr);
             float w[2];
             if (path == 1) {          /* PING-PONG */
                 w[0] = feed * mono + fb[1] * loopY[1];
@@ -416,8 +456,8 @@ struct Engine::Impl {
                 w[0] = feed * mono + fb[0] * loopY[0];
                 w[1] = feed * loopY[0] + fb[1] * loopY[1];
             } else {                  /* PARALLEL */
-                w[0] = feed * xl + fb[0] * loopY[0];
-                w[1] = feed * xr + fb[1] * loopY[1];
+                w[0] = feed * pl + fb[0] * loopY[0];
+                w[1] = feed * pr + fb[1] * loopY[1];
             }
 
             /* into the chips: the compander's ceiling, LIFESPAN, the clock's filter, SMOG */
@@ -427,6 +467,14 @@ struct Engine::Impl {
                 float v = w[s] + hiss;
                 const float sat = ftanh(0.85f * lifeDrive * v) / (0.85f * lifeDrive);
                 v = l.aa.lp(sat);
+                if (clockInc[s] < 0.9f) {   /* the chips take a sample at their clock: a little grit at long times */
+                    l.shPh += clockInc[s];
+                    if (l.shPh >= 1.0f) {
+                        l.shPh -= 1.0f;
+                        l.shVal = v;
+                    }
+                    v = l.shVal;
+                }
                 const float aged = l.age.lp(v);
                 v += (aged - v) * lifeMix;
                 v = l.hp.hp(v);

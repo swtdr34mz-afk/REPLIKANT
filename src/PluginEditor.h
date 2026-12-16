@@ -44,6 +44,7 @@ private:
     void build();
     void renderBackground(juce::Graphics &);
     void printPlate(juce::Graphics &, float scale);
+    void lightLogo(juce::Graphics &);
     juce::Image bg;
     float bgScale = 0.0f;
     double lastResize = 0.0;

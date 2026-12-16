@@ -85,4 +85,39 @@ inline void plucks(std::vector<float> &L, std::vector<float> &R, float sr, float
         R[(size_t)i] = v;
     }
 }
+
+/* synth stabs: a saw chord (minor ninth) through a closing low-pass, off-beat, a lead blip between - then silence */
+inline void stabs(std::vector<float> &L, std::vector<float> &R, float sr, float seconds, float level = 0.45f)
+{
+    const int n = (int)(sr * seconds);
+    L.assign((size_t)n, 0.0f);
+    R.assign((size_t)n, 0.0f);
+    static const float ch[2][4] = {{220.0f, 261.63f, 329.63f, 493.88f}, {196.0f, 246.94f, 293.66f, 440.0f}};
+    float ph[4] = {}, lp = 0, lp2 = 0, lph = 0;
+    const int beat = (int)(sr * 0.5f), stop = n - (int)(3.0f * sr);
+    for (int i = 0; i < stop; ++i) {
+        const int b = i / beat;
+        const float t = (float)(i - b * beat) / sr;
+        const int c = (b / 4) % 2;
+        float v = 0;
+        if (b % 2 == 1 || b % 4 == 0) {
+            for (int k = 0; k < 4; ++k) {
+                ph[k] += ch[c][k] * (1.0f + 0.003f * (float)k) / sr;
+                if (ph[k] >= 1.0f) ph[k] -= 1.0f;
+                v += 2.0f * ph[k] - 1.0f;
+            }
+            const float fc = 0.04f + 0.35f * std::exp(-t * 9.0f);
+            lp += fc * (v * 0.25f - lp);
+            lp2 += fc * (lp - lp2);
+            v = lp2 * std::exp(-t * 4.0f);
+        }
+        if (b % 4 == 2) {   /* the lead blip */
+            lph += ch[c][3] * 2.0f / sr;
+            if (lph >= 1.0f) lph -= 1.0f;
+            v += (lph < 0.5f ? 0.35f : -0.35f) * std::exp(-t * 10.0f);
+        }
+        L[(size_t)i] = level * v;
+        R[(size_t)i] = level * v;
+    }
+}
 }

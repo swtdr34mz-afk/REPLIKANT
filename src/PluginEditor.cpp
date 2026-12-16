@@ -195,6 +195,42 @@ void scanOver(juce::Graphics &g, juce::Rectangle<float> r, float y0)   /* (the p
         g.fillRect(r.getX(), y + 1.5f, r.getWidth(), 1.0f);
 }
 
+/* cyberpunk glass over a screen: a neon sign's smear in it (magenta and cyan, soft), two sharp diagonal glares, the
+   bezel's shadow at the bottom - all inside the screen, nothing spills */
+void neonGlass(juce::Graphics &g, const juce::Path &shape)
+{
+    juce::Graphics::ScopedSaveState ss(g);
+    g.reduceClipRegion(shape);
+    const auto r = shape.getBounds();
+    const juce::Colour MAG{0xffff2bd6};
+    /* the sign far behind: two blurred bands, magenta upper right, cyan lower left */
+    g.setGradientFill(juce::ColourGradient(MAG.withAlpha(0.22f), r.getRight() - r.getWidth() * 0.22f, r.getY() + r.getHeight() * 0.12f,
+                                           MAG.withAlpha(0.0f), r.getRight() - r.getWidth() * 0.22f + r.getWidth() * 0.32f, r.getY(), true));
+    g.fillRect(r);
+    g.setGradientFill(juce::ColourGradient(holo::GLOW.withAlpha(0.14f), r.getX() + r.getWidth() * 0.18f, r.getBottom() - r.getHeight() * 0.1f,
+                                           holo::GLOW.withAlpha(0.0f), r.getX() + r.getWidth() * 0.18f + r.getWidth() * 0.3f, r.getBottom(), true));
+    g.fillRect(r);
+    /* the glares: a broad soft one and a thin sharp one beside it, slanting */
+    auto streak = [&](float x, float w, float a, juce::Colour c) {
+        juce::Path p;
+        const float sl = r.getHeight() * 0.55f;
+        p.startNewSubPath(x, r.getY()), p.lineTo(x + w, r.getY()), p.lineTo(x + w - sl, r.getBottom()), p.lineTo(x - sl, r.getBottom());
+        p.closeSubPath();
+        juce::ColourGradient cg(c.withAlpha(0.0f), x - sl * 0.5f, 0, c.withAlpha(0.0f), x + w - sl * 0.5f, 0, false);
+        cg.addColour(0.5, c.withAlpha(a));
+        g.setGradientFill(cg);
+        g.fillPath(p);
+    };
+    streak(r.getX() + r.getWidth() * 0.58f, r.getWidth() * 0.16f, 0.1f, juce::Colours::white);
+    streak(r.getX() + r.getWidth() * 0.77f, r.getWidth() * 0.022f, 0.24f, juce::Colour(0xffd8f8ff));
+    streak(r.getX() + r.getWidth() * 0.81f, r.getWidth() * 0.008f, 0.2f, MAG.brighter(0.5f));
+    /* the top a touch brighter, the bezel's shadow below */
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0x0cffffff), 0, r.getY(), juce::Colour(0x00ffffff), 0, r.getY() + r.getHeight() * 0.3f, false));
+    g.fillRect(r);
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0x00000000), 0, r.getBottom() - r.getHeight() * 0.22f, juce::Colour(0x55000000), 0, r.getBottom(), false));
+    g.fillRect(r);
+}
+
 /* a knob in PROBLEM 6's glass skin, in light: segments round it, a bar, the hub */
 void glassKnob(juce::Graphics &g, juce::Point<float> c, float R, float pos, float wear)
 {
@@ -720,7 +756,11 @@ public:
         g.setColour(OLED.withAlpha(0.8f));
         g.setFont(mono(14.0f));
         g.drawText(bottom, foot, juce::Justification::centred, false);
-        sui::oledGlass(g, r);
+        {
+            juce::Path gl;
+            gl.addRectangle(r);
+            neonGlass(g, gl);
+        }
     }
     /* lane s's k-th repeat: when (ms) and how loud (0..1) */
     float tapTime(int s, int k) const
@@ -970,6 +1010,7 @@ public:
         }
         g.setColour(OLED.withAlpha(0.6f));
         g.drawText("REPEATS  1 > 8", foot, juce::Justification::centredLeft, false);
+        neonGlass(g, chamfer(scr, 8.0f));
 #else
         /* a radar: every repeat a ring running out and fading */
         const float R = 74.0f;

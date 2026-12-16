@@ -83,7 +83,7 @@ inline Light light(float lum, float edge)
     l.r = 0.02f + (0.0f - 0.02f) * c + 0.86f * w;
     l.g = 0.20f + (0.83f - 0.20f) * c + (0.98f - 0.83f) * w;
     l.b = 0.46f + (1.0f - 0.46f) * c;
-    l.k = 0.07f + 1.0f * t + 2.1f * edge;
+    l.k = 1.05f * smooth(0.06f, 0.5f, t) + 2.1f * edge;   /* (dark is nothing: see-through, only light shows) */
     return l;
 }
 

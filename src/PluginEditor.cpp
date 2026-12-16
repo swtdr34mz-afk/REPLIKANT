@@ -1026,45 +1026,9 @@ void Panel::printPlate(juce::Graphics &g, float sc)
 {
     juce::ignoreUnused(sc);
     const auto r = PLATE_R;
-    /* its shadow on the coat, the plate itself: lacquer, a touch lighter at the top */
-    for (int i = 0; i < 4; i++) {
-        g.setColour(juce::Colour(0x22000000));
-        g.fillRoundedRectangle(r.translated(-1.0f - (float)i, 2.0f + 1.5f * (float)i), 13.0f);
-    }
-    g.setGradientFill(juce::ColourGradient(PLATE.brighter(0.12f), r.getX(), r.getY(), PLATE.darker(0.3f), r.getX(), r.getBottom(), false));
-    g.fillRoundedRectangle(r, 12.0f);
-    {
-        juce::Graphics::ScopedSaveState ss(g);
-        juce::Path clip;
-        clip.addRoundedRectangle(r, 12.0f);
-        g.reduceClipRegion(clip);
-        /* the lacquer's depth: soft, slightly uneven */
-        juce::Random rnd(77);
-        for (int i = 0; i < 26; i++) {
-            const float x = r.getX() + rnd.nextFloat() * r.getWidth(), y = r.getY() + rnd.nextFloat() * r.getHeight(), s = 40.0f + 140.0f * rnd.nextFloat();
-            const auto c = rnd.nextBool() ? PLATE.brighter(0.3f) : PLATE.darker(0.4f);
-            g.setGradientFill(juce::ColourGradient(c.withAlpha(0.07f), x, y, c.withAlpha(0.0f), x + s, y, true));
-            g.fillEllipse(x - s, y - s, 2 * s, 2 * s);
-        }
-        /* the lamp (upper right) in the gloss: broad and soft, no edges; a faint sheen along the top */
-        const float lx = r.getRight() - 300.0f, ly = r.getY() + 30.0f;
-        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.13f), lx, ly, juce::Colours::white.withAlpha(0.0f), lx + 420.0f, ly, true));
-        g.fillEllipse(lx - 420.0f, ly - 260.0f, 840.0f, 520.0f);
-        g.setGradientFill(juce::ColourGradient(juce::Colours::white.withAlpha(0.06f), r.getX(), r.getY(), juce::Colours::white.withAlpha(0.0f), r.getX(), r.getY() + 46.0f, false));
-        g.fillRect(r.withHeight(46.0f));
-        /* a few fine hairline scratches in the lacquer, where the boot goes */
-        for (int i = 0; i < 18; i++) {
-            const float x = r.getX() + 60.0f + rnd.nextFloat() * (r.getWidth() - 120.0f), y = r.getY() + 120.0f + rnd.nextFloat() * (r.getHeight() - 130.0f);
-            const float a = (rnd.nextFloat() - 0.5f) * 0.8f, len = 8.0f + 40.0f * rnd.nextFloat();
-            g.setColour(juce::Colours::white.withAlpha(0.05f + 0.06f * rnd.nextFloat()));
-            g.drawLine(x, y, x + len * std::cos(a), y + len * std::sin(a), 0.5f);
-        }
-    }
-    /* the edge: a bright lip at the top, dark at the bottom */
-    g.setColour(juce::Colours::white.withAlpha(0.22f));
-    g.drawLine(r.getX() + 12.0f, r.getY() + 0.8f, r.getRight() - 12.0f, r.getY() + 0.8f, 1.0f);
-    g.setColour(juce::Colours::black.withAlpha(0.45f));
-    g.drawRoundedRectangle(r.reduced(0.5f), 12.0f, 1.0f);
+    /* no plate any more: only its outline */
+    g.setColour(juce::Colour(0xff8a8e92));
+    g.drawRoundedRectangle(r, 12.0f, 1.6f);
 
     /* the gold frame inside, broken under each footswitch for its name */
     const auto fr = r.reduced(12.0f);
@@ -1117,7 +1081,7 @@ void Panel::lightLogo(juce::Graphics &g)
     /* the eye */
     juce::Path eyeP;
     {
-        const juce::Point<float> c(LOGO_X, 648.0f);
+        const juce::Point<float> c(LOGO_X, 676.0f);
         const float w = 120.0f, h = w * 0.42f, ir = h * 0.62f;
         juce::Path lid;
         lid.startNewSubPath(c.x - w * 0.5f, c.y);
@@ -1143,7 +1107,7 @@ void Panel::lightLogo(juce::Graphics &g)
     juce::Path word;
     ga.createPath(word);
     auto bb = word.getBounds();
-    word.applyTransform(juce::AffineTransform::translation(LOGO_X - bb.getCentreX(), 716.0f - bb.getCentreY()));
+    word.applyTransform(juce::AffineTransform::translation(LOGO_X - bb.getCentreX(), 742.0f - bb.getCentreY()));
     {
         auto wb = word.getBounds();
         const float ty = wb.getY() + wb.getHeight() * 0.62f;
@@ -1160,41 +1124,23 @@ void Panel::lightLogo(juce::Graphics &g)
     juce::Path sub;
     gb.createPath(sub);
     auto sb = sub.getBounds();
-    sub.applyTransform(juce::AffineTransform::translation(LOGO_X - sb.getCentreX(), 766.0f - sb.getCentreY()));
+    sub.applyTransform(juce::AffineTransform::translation(LOGO_X - sb.getCentreX(), 786.0f - sb.getCentreY()));
     light(sub, 0.45f, 13u);
 }
 
 void Panel::renderBackground(juce::Graphics &g)
 {
     const float sc = bgScale > 0.0f ? bgScale : 1.0f;
-    /* the desk, the pedal's shadow on it */
-    g.fillAll(juce::Colour(0xff0b0b0b));
-    for (int i = 0; i < 6; i++) {
-        g.setColour(juce::Colour(0x18000000));
-        g.fillRoundedRectangle(ENC.translated(-3.0f - 2.0f * (float)i, 5.0f + 2.5f * (float)i), 40.0f);
-    }
-    /* the die-cast box: its bevel catches the lamp at the top right */
-    g.setGradientFill(juce::ColourGradient(juce::Colour(0xff3a3a3c), ENC.getRight(), ENC.getY(), juce::Colour(0xff070707), ENC.getX(), ENC.getBottom(), false));
-    g.fillRoundedRectangle(ENC, 40.0f);
-    g.setColour(FACE.darker(0.5f));
-    g.fillRoundedRectangle(FACEAREA.expanded(3.0f), 30.0f);
-    /* the display's bezel (under the coat: the coat's light runs over it) */
+    /* all black: the pedal is only its light - the box's outline, the display's bezel */
+    g.fillAll(juce::Colours::black);
+    g.setColour(juce::Colour(0xff6f7378));
+    g.drawRoundedRectangle(ENC.reduced(1.0f), 40.0f, 2.2f);
+    g.setColour(juce::Colour(0xff34373a));
+    g.drawRoundedRectangle(FACEAREA, 28.0f, 1.2f);
     g.setColour(juce::Colour(0xff060606));
     g.fillRoundedRectangle(OLED_R.expanded(8.0f), 7.0f);
-    {
-        juce::Graphics::ScopedSaveState ss(g);
-        juce::Path clip;
-        clip.addRoundedRectangle(FACEAREA, 28.0f);
-        g.reduceClipRegion(clip);
-        juce::Path rest;
-        rest.addRectangle(FACEAREA);
-        rest.addRoundedRectangle(OLED_R.expanded(8.0f), 7.0f);
-        rest.setUsingNonZeroWinding(false);
-        g.reduceClipRegion(rest);
-        sui::powderCoat(g, FACEAREA, sc, FACE, true);
-    }
-    g.setColour(juce::Colour(0x26ffffff));
-    g.drawRoundedRectangle(OLED_R.expanded(8.0f), 7.0f, 0.8f);
+    g.setColour(juce::Colour(0x40ffffff));
+    g.drawRoundedRectangle(OLED_R.expanded(8.0f), 7.0f, 1.0f);
 
     /* the print: the frame line round the face, broken for the titles and the jacks' names */
     const auto tf = sui::font(sui::Face::wide, 13.0f).withExtraKerningFactor(0.45f);

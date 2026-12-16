@@ -31,7 +31,8 @@ MOD // TIME, DIV R mit gezeichneten Noten), rechts REPLICANT (Display mit Echo-S
 DUCK, MOD RATE; WAVE, PHASE, SYNC, TRAILS), unten die Platte mit Auge-Emblem, Schriftzug, BYPASS, FREEZE, TAP / OSC.
 Knöpfe: sr_metal::goldKnob (getraced: Diamant-Rändel, gezahnter Goldring, gedrehte Oberseite). Toms Wunsch 16.12.:
 alles als Hologramm wie die D4WN-Assistentin → holo::face (Hintergrund) und holo::part (Teile): Cyan 0x00D4FF, Kanten hell,
-Scanlines, Bloom, Doppelbild; Störungen (Toms Referenz „Hologram Glitch“): Aussetzer-Flecken, Zeilenrisse, waagerechte
+Komplett schwarz und durchsichtig (16.12. Toms Wunsch): kein Pulverlack, keine Platte, nur Außenlinien, Regler,
+Schalter, Schrift und Logo (Auge/Schriftzug tiefer: 676/742/786). Scanlines, Bloom, Doppelbild; Störungen (Toms Referenz „Hologram Glitch“): Aussetzer-Flecken, Zeilenrisse, waagerechte
 Lichtschlieren, Magenta-Versatz, Staubkörner, Pixelrauschen – keine Sonnenstrahlen (abgelehnt). Logo/Schriftzug mittig (x 700) als
 Licht (lightLogo, vor der Projektion gezeichnet). HoloFx: Lichtband alle 7 s, Glitch-Slice alle 8–17 s. Plattenfarben A/B/C (rot/petrol/orange) waren
 die Vorschau davor (RPL_PLATE), im Hologramm egal.

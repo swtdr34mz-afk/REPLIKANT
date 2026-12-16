@@ -38,6 +38,11 @@ Licht (lightLogo, vor der Projektion gezeichnet). HoloFx: Lichtband alle 7 s, Gl
 die Vorschau davor (RPL_PLATE), im Hologramm egal.
 ? und Ko-fi in einer Lücke der oberen Rahmenlinie rechts von REPLICANT.
 
+## Platte, Regler, Schalter (16.12. nachmittags, Toms Wünsche)
+Drehregler im Glass Skin von PROBLEM 6 (Segmentring + Balken + Nabe, glassKnob), Kippschalter/LEDs/Fußschalter im Cyberpunk-Stil
+aus Licht (chamfer, glowStroke/glowFill), links auf der Platte das LIFESPAN-Display (Gimmick, RPL_GIMMICK 3; 1 Spulen, 2 Pegel,
+4 Radar waren die Vorschläge), mittig zwischen BYPASS und Schriftzug.
+
 ## Offen
 - Toms Abnahme Look (Hologramm) + Klang mit seinen WAVs (angefragt), dann `hold` weg → 1.0.0 ([major] steht in CHANGES).
 - Homepage: Karte (FX, „in the spirit of the Walrus Audio Meraki“), Manual (tools/manuals/content.py, Slug replikant),

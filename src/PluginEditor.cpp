@@ -873,13 +873,14 @@ private:
 
 /* the gimmick left of the name on the plate (RPL_GIMMICK 1 reels, 2 level columns, 3 LIFESPAN screen, 4 radar) */
 #ifndef RPL_GIMMICK
-#define RPL_GIMMICK 1
+#define RPL_GIMMICK 3
 #endif
 class Gimmick : public juce::Component, public Panel::Live
 {
 public:
     explicit Gimmick(Panel &p) : panel(p) { setInterceptsMouseClicks(false, false); }
-    static juce::Rectangle<float> area() { return {275.0f, 630.0f, 180.0f, 180.0f}; }
+    /* centred between the BYPASS pad's ticks (x 250) and the name's first letter (x ~532), and on the name's middle */
+    static juce::Rectangle<float> area() { return juce::Rectangle<float>(180.0f, 180.0f).withCentre({391.0f, 728.0f}); }
     void poll() override
     {
         const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;

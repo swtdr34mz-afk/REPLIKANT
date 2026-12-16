@@ -104,6 +104,7 @@ inline float edgeAt(const std::vector<float> &lum, int W, int H, int x, int y, f
    round the bright parts. y0Units: the picture's top in panel units (for the scanlines) */
 template <class INSIDE> void face(juce::Image &img, float unitsPerPx, INSIDE inside)
 {
+    jassert(dynamic_cast<juce::SoftwareImageType *>(img.getPixelData()->createType().get()) != nullptr);   /* (a GPU picture would not take the pass) */
     const int W = img.getWidth(), H = img.getHeight();
     std::vector<float> lum((size_t)W * (size_t)H);
     {
@@ -227,7 +228,7 @@ template <class INSIDE> void face(juce::Image &img, float unitsPerPx, INSIDE ins
 inline juce::Image part(const juce::Image &src, float unitsPerPx, float y0Units, float x0Units = 0.0f)
 {
     const int W = src.getWidth(), H = src.getHeight();
-    juce::Image out(juce::Image::ARGB, W, H, true);
+    juce::Image out(juce::Image::ARGB, W, H, true, juce::SoftwareImageType());
     std::vector<float> lum((size_t)W * (size_t)H), alpha(lum.size());
     {
         juce::Image::BitmapData bd(src, juce::Image::BitmapData::readOnly);

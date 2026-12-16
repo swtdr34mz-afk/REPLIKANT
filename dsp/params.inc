@@ -8,7 +8,7 @@ P(EDIT,     "time_edit", "Mod // Time",  0.0f, 2.0f, 0.0f,  K)        /* which l
 P(FBL,      "fb_l",      "Feedback L",   0.0f, 1.0f, 0.42f, C)
 P(FBR,      "fb_r",      "Feedback R",   0.0f, 1.0f, 0.42f, C)
 P(MIX,      "mix",       "Mix",          0.0f, 1.0f, 0.35f, C)        /* noon: both full; 1: only the repeats (a send) */
-P(MOD,      "mod",       "Mod",          0.0f, 1.0f, 0.2f,  C)        /* how deep the lines wobble */
+P(MOD,      "mod",       "Mod",          0.0f, 1.0f, 0.2f,  C)        /* how deep the left line wobbles (with SYNC: both) */
 P(TONE,     "tone",      "Tone",         0.0f, 1.0f, 0.5f,  C)        /* a tilt on the repeats: dark .. bright, flat at noon */
 P(DIVL,     "div_l",     "Div L",        0.0f, 2.0f, 0.0f,  K)        /* quarter, dotted eighth, eighth */
 P(DIVR,     "div_r",     "Div R",        0.0f, 2.0f, 1.0f,  K)
@@ -26,3 +26,7 @@ P(TRAILS,   "trails",    "Trails",       0.0f, 1.0f, 1.0f,  S)        /* off: th
 P(ON,       "on",        "On",           0.0f, 1.0f, 1.0f,  S)
 P(FREEZE,   "freeze",    "Freeze",       0.0f, 1.0f, 0.0f,  S)        /* holds the loop as it is, forever */
 P(OSC,      "osc",       "Oscillate",    0.0f, 1.0f, 0.0f,  S)        /* held: the feedback runs away */
+/* the right line's own modulation (as on the original: with MOD // TIME at L or R, the lines are set apart) */
+P(MODR,     "mod_r",     "Mod R",        0.0f, 1.0f, 0.2f,  C)
+P(RATER,    "rate_r",    "Rate R",       0.0f, 1.0f, 0.3f,  C)
+P(WAVER,    "wave_r",    "Wave R",       0.0f, 2.0f, 0.0f,  K)

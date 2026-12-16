@@ -18,6 +18,13 @@ Vorstufe (asymmetrisch, gerade Obertöne) nur in die Linien; BBD-Sample&Hold am 
 Tape-Stufe auf jeder Wiederholung (Pre-/De-Emphasis 2,8 kHz, Sättigung mit Hysterese, Kopf-Buckel 42–95 Hz),
 Wow 0,55/0,61 Hz 0,11 %, Flutter 6,3/6,7 Hz 0,035 %, Rauschen an den Pegel gekoppelt. CPU 1,3 %. Demo-Quelle: sig::stabs.
 
+## Abgleich mit dem Meraki-Handbuch (16.12.)
+Übernommen: MIX 50/50 bei ca. 14 Uhr (ganz rechts nur Wet), FEEDBACK ganz auf = Selbstoszillation, MOD // TIME teilt
+TIME, MOD, MOD RATE, WAVE (neue Parameter mod_r, rate_r, wave_r; SYNC setzt beide gleich), PHASE gilt bei gleicher Rate,
+Kompander 2:1 (NE570-Art) um die Chips (Atmen, Rauschen in Pausen leiser). Anders als das Original (bewusst): RATE/WAVE/PHASE
+als eigene Bedienelemente statt Halten von BYPASS; Ping-Pong mit Eingang (Summe) in die linke Linie; Tape-Stufe ist Toms
+Wunsch (das Original hat kein Band). Expression/MIDI-CCs: über Host-Automation und MIDI Learn.
+
 ## GUI (src/PluginEditor.cpp, src/ui/Holo.h)
 Meraki-Layout: links THE LINES (FEEDBACK L, MIX mit Skala, FEEDBACK R / MOD, TIME, TONE; Kippschalter DIV L, FEEDBACK PATH,
 MOD // TIME, DIV R mit gezeichneten Noten), rechts REPLICANT (Display mit Echo-Scope L/R + PROGRAM-Encoder; SMOG, LIFESPAN,

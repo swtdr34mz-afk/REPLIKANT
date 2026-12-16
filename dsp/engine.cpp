@@ -27,7 +27,7 @@ const char *const PHASE_N[] = {"0", "90", "180"};
 int numChoices(int i) { return i >= 0 && i < NPARAMS && PARAMS[i].kind == K ? (int)PARAMS[i].max + 1 : 0; }
 const char *choiceName(int i, int k)
 {
-    const char *const *t = i == EDIT ? EDIT_N : i == DIVL || i == DIVR ? DIV_N : i == PATH ? PATH_N : i == WAVE ? WAVE_N
+    const char *const *t = i == EDIT ? EDIT_N : i == DIVL || i == DIVR ? DIV_N : i == PATH ? PATH_N : i == WAVE || i == WAVER ? WAVE_N
                          : i == PHASE ? PHASE_N : nullptr;
     const int n = numChoices(i);
     return t && n > 0 ? t[std::max(0, std::min(n - 1, k))] : "";
@@ -59,7 +59,7 @@ void paramText(int i, float v, char *out, int n)
         std::snprintf(out, (size_t)n, "%.0f ms", v);
         return;
     }
-    if (i == RATE) {
+    if (i == RATE || i == RATER) {
         const float hz = 0.05f * std::pow(160.0f, std::max(0.0f, std::min(1.0f, v)));
         std::snprintf(out, (size_t)n, hz < 1.0f ? "%.2f Hz" : "%.1f Hz", hz);
         return;
@@ -84,7 +84,8 @@ constexpr float PI = 3.14159265358979f, TWO_PI = 6.28318530717959f;
 constexpr int CR = 16;                        /* control rate */
 constexpr float CEIL = 0.97f, KNEE = 0.9f;    /* -0.3 dBFS: only a safety net */
 constexpr float STAGES = 16384.0f;            /* four 4096-stage chips per line */
-constexpr float SILENT = 1.0e-5f;             /* -100 dB */
+constexpr float SILENT = 1.0e-5f;
+constexpr float CREF = 0.25f;               /* the compander's unity level */             /* -100 dB */
 constexpr int NAP = 4;                        /* SMOG's diffusers per line */
 const float AP_MS[2][NAP] = {{3.1f, 4.7f, 7.3f, 9.9f}, {3.7f, 5.3f, 6.9f, 10.3f}};
 
@@ -225,15 +226,16 @@ struct Engine::Impl {
 
     /* control-rate values */
     float targetD[2] = {}, lineT[2] = {420, 420};
-    float fbk[2] = {}, depthS = 0, rateHz = 1, ap_g = 0, gl = 1, gh = 1, lifeDrive = 1, lifeMix = 0, noiseAmt = 0;
+    float fbk[2] = {}, depthS = 0, rateHz[2] = {1, 1}, ap_g = 0, gl = 1, gh = 1, lifeDrive = 1, lifeMix = 0, noiseAmt = 0;
     float flickAmt = 0, wanderAmt[2] = {};
     float clockInc[2] = {1, 1}, tapeDrive = 1.6f, hystA = 1, wowA = 0, flA = 0;
     float glideA = 0, wanderA = 0, flickA = 0;
 
     /* smoothed */
-    float onSm = 1, frzSm = 0, oscSm = 0, mixSm = 0.35f, depthSm = 0.2f;
+    float onSm = 1, frzSm = 0, oscSm = 0, mixSm = 0.35f, depthSm[2] = {0.2f, 0.2f};
+    float cEnv[2] = {}, eEnv[2] = {}, cA = 1, cR = 1;   /* the compander (NE570 style): squeeze in, stretch out */
     float env = 0, duckG = 1;
-    float lfoPh = 0, rnd[2] = {}, rndT[2] = {}, lfoOut[2] = {};
+    float lfoPh[2] = {}, rnd[2] = {}, rndT[2] = {}, lfoOut[2] = {};
     float inPk = 0, outPk = 0, loopNow = 0;
     int quiet = 0;
     bool asleep = false, cleared = false;
@@ -250,6 +252,7 @@ struct Engine::Impl {
         for (int s = 0; s < 2; ++s)
             ln[s].init((int)(MAX_SECONDS * sr) + 64, sr, s);
         glideA = coef(110.0f, sr);
+        cA = coef(1.5f, sr), cR = coef(35.0f, sr);
         hystA = coef(0.09f, sr);
         wowA = 0.0011f * sr / (TWO_PI * 0.55f);   /* (wow: 0.11 % pitch at about half a hertz) */
         flA = 0.00035f * sr / (TWO_PI * 6.3f);    /* (flutter: 0.035 % at 6 Hz) */
@@ -269,7 +272,9 @@ struct Engine::Impl {
         frzSm = oscSm = 0;
         mixSm = p[MIX];
         env = 0, duckG = 1;
-        lfoPh = 0;
+        lfoPh[0] = lfoPh[1] = 0;
+        cEnv[0] = cEnv[1] = eEnv[0] = eEnv[1] = 0;
+        depthSm[0] = p[MOD], depthSm[1] = p[MODR];
         inPk = outPk = 0;
         quiet = 0;
         asleep = false;
@@ -312,17 +317,18 @@ struct Engine::Impl {
             l.bump1.set(95.0f, sr);
             l.bump2.set(42.0f, sr);
             clockInc[s] = fclk / sr;
-            fbk[s] = 1.05f * std::pow(p[s == 0 ? FBL : FBR], 0.85f);
+            fbk[s] = 1.1f * std::pow(p[s == 0 ? FBL : FBR], 0.85f);   /* (all the way up: it runs into oscillation, as the original does) */
             wanderAmt[s] = life * (0.0008f * sr + 0.004f * Ts * sr);
         }
         const float t = (p[TONE] - 0.5f) * 2.0f;
         gl = db(-4.5f * t), gh = db(4.5f * t);
-        rateHz = 0.05f * std::pow(160.0f, clampf(p[RATE], 0.0f, 1.0f));
+        rateHz[0] = 0.05f * std::pow(160.0f, clampf(p[RATE], 0.0f, 1.0f));
+        rateHz[1] = 0.05f * std::pow(160.0f, clampf(p[RATER], 0.0f, 1.0f));
         ap_g = 0.72f * std::pow(smog, 0.8f);
         lifeDrive = 1.0f + 0.9f * life;
         lifeMix = std::min(1.0f, life * 3.0f);
         flickAmt = 0.22f * life;
-        noiseAmt = 2.2e-4f * (0.5f + life);
+        noiseAmt = 1.6e-4f * (0.5f + life);
         tapeDrive = 1.7f + 1.6f * life;
     }
 
@@ -345,7 +351,7 @@ struct Engine::Impl {
 
     float lfoValue(float ph, int s)
     {
-        const int wv = (int)std::lround(p[WAVE]);
+        const int wv = (int)std::lround(p[s ? WAVER : WAVE]);
         if (wv == 0)
             return std::sin(TWO_PI * ph);
         if (wv == 1)
@@ -394,20 +400,25 @@ struct Engine::Impl {
             frzSm += ((frz ? 1.0f : 0.0f) - frzSm) * a20;
             oscSm += ((osc ? 1.0f : 0.0f) - oscSm) * (osc ? oscUp : oscDn);
             mixSm += (p[MIX] - mixSm) * aMix;
-            depthSm += (p[MOD] - depthSm) * aDepth;
+            depthSm[0] += (p[MOD] - depthSm[0]) * aDepth;
+            depthSm[1] += (p[MODR] - depthSm[1]) * aDepth;
 
-            /* the LFO, the right line shifted by PHASE */
-            const float prev = lfoPh;
-            lfoPh += rateHz / sr;
-            if (lfoPh >= 1.0f)
-                lfoPh -= 1.0f;
+            /* the LFOs, one per line; at the same rate the right one keeps PHASE to the left one */
+            const bool locked = std::fabs(rateHz[0] - rateHz[1]) < 1e-4f;
             for (int s = 0; s < 2; ++s) {
-                float a = prev + (s ? phOff : 0.0f), b = lfoPh + (s ? phOff : 0.0f);
-                a -= std::floor(a), b -= std::floor(b);
-                if (b < a)   /* a new cycle: a new random target */
+                const float prev = lfoPh[s];
+                if (s == 1 && locked) {
+                    lfoPh[1] = lfoPh[0] + phOff;
+                    lfoPh[1] -= std::floor(lfoPh[1]);
+                } else {
+                    lfoPh[s] += rateHz[s] / sr;
+                    if (lfoPh[s] >= 1.0f)
+                        lfoPh[s] -= 1.0f;
+                }
+                if (lfoPh[s] < prev)   /* a new cycle: a new random target */
                     rndT[s] = rng.next();
-                rnd[s] += (rndT[s] - rnd[s]) * std::min(1.0f, rateHz * 12.0f / sr);
-                lfoOut[s] = lfoValue(b, s);
+                rnd[s] += (rndT[s] - rnd[s]) * std::min(1.0f, rateHz[s] * 12.0f / sr);
+                lfoOut[s] = lfoValue(lfoPh[s], s);
             }
 
             /* input: the input envelope for DUCK, and how much reaches the lines (FREEZE, the bypass) */
@@ -416,7 +427,6 @@ struct Engine::Impl {
             const float feed = (1.0f - frzSm) * onSm;
 
             /* read both lines */
-            const float depth = depthSm * depthSm * (1.0f - frzSm);
             for (int s = 0; s < 2; ++s) {
                 Line &l = ln[s];
                 l.D += (targetD[s] - l.D) * glideA;
@@ -428,11 +438,18 @@ struct Engine::Impl {
                 if (l.wowPh >= 1.0f) l.wowPh -= 1.0f;
                 if (l.flPh >= 1.0f) l.flPh -= 1.0f;
                 const float wf = wowA * (std::sin(TWO_PI * l.wowPh) + 0.35f * l.wander) + flA * std::sin(TWO_PI * l.flPh);
+                const float depth = depthSm[s] * depthSm[s] * (1.0f - frzSm);
                 const float modS = depth * (0.0025f * sr + 0.006f * l.D) * lfoOut[s] + wanderAmt[s] * l.wander * (1.0f - frzSm)
                                  + wf * (1.0f - frzSm);
                 const float r = l.read(std::max(4.0f, l.D + modS));
                 l.yRaw = r;
-                const float rc = tape(l, l.recon.lp(r));
+                float rc = l.recon.lp(r);
+                {   /* the compander's expander: the chips' signal stretched back (and their hiss pushed down in the gaps) */
+                    const float a = std::fabs(rc);
+                    eEnv[s] += (a - eEnv[s]) * (a > eEnv[s] ? cA : cR);
+                    rc *= clampf(eEnv[s] / CREF, 0.25f, 4.0f) * (1.0f - frzSm) + frzSm;   /* (below a quarter: linear, the exact inverse of the compressor's floor) */
+                }
+                rc = tape(l, rc);
                 const float lo = l.tilt.lp(rc);
                 l.y = gl * lo + gh * (rc - lo);
             }
@@ -463,8 +480,11 @@ struct Engine::Impl {
             /* into the chips: the compander's ceiling, LIFESPAN, the clock's filter, SMOG */
             for (int s = 0; s < 2; ++s) {
                 Line &l = ln[s];
-                const float hiss = noiseAmt * rng.next() * std::min(1.0f, (env + l.pk) * 30.0f);
-                float v = w[s] + hiss;
+                /* the compander's compressor (2:1) in front of the chips, then the chips' own ceiling and hiss */
+                const float aw = std::fabs(w[s]);
+                cEnv[s] += (aw - cEnv[s]) * (aw > cEnv[s] ? cA : cR);
+                const float gc = std::sqrt(CREF / clampf(cEnv[s], CREF / 16.0f, CREF * 16.0f));   /* (2:1 between -24 and +24 dB round CREF) */
+                float v = w[s] * (gc + (1.0f - gc) * frzSm) + noiseAmt * rng.next() * std::min(1.0f, (env + l.pk) * 30.0f);   /* (hiss only while something plays: silence sleeps) */
                 const float sat = ftanh(0.85f * lifeDrive * v) / (0.85f * lifeDrive);
                 v = l.aa.lp(sat);
                 if (clockInc[s] < 0.9f) {   /* the chips take a sample at their clock: a little grit at long times */
@@ -492,7 +512,8 @@ struct Engine::Impl {
             const float lvl = clampf((20.0f * std::log10(env + 1e-9f) + 42.0f) / 30.0f, 0.0f, 1.0f);
             const float dt = 1.0f - p[DUCK] * lvl;
             duckG += (dt - duckG) * (dt < duckG ? duckA : duckR);
-            const float dryMix = std::min(1.0f, 2.0f * (1.0f - mixSm)), wetMix = std::min(1.0f, 2.0f * mixSm);
+            /* (as on the original: 50/50 at about two o'clock; all the way up only the repeats) */
+            const float dryMix = std::min(1.0f, (1.0f - mixSm) / 0.33f), wetMix = std::min(1.0f, mixSm / 0.67f);
             const float dryG = 1.0f + (dryMix - 1.0f) * onSm;
             const float wetG = 0.92f * wetMix * duckG * (trails ? 1.0f : onSm);
             float ol = dryG * xl + wetG * ln[0].y, orr = dryG * xr + wetG * ln[1].y;

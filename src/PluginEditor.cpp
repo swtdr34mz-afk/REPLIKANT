@@ -41,7 +41,7 @@ constexpr float ROW1 = 162.0f, ROW2 = 342.0f, TROW = 482.0f;
 struct KnobAt { int param; float x, y; const char *name; float d; };
 const KnobAt KNOBS[] = {
     {FBL, LX[0], ROW1, "FEEDBACK L", KD}, {MIX, LX[1], ROW1, "MIX", KD},     {FBR, LX[2], ROW1, "FEEDBACK R", KD},
-    {MOD, LX[0], ROW2, "MOD", KD},        {-1, LX[1], ROW2, "TIME", KD},     {TONE, LX[2], ROW2, "TONE", KD},
+    {MOD, LX[0], ROW2, "MOD", KD},        {TIMEL, LX[1], ROW2, "TIME", KD},     {TONE, LX[2], ROW2, "TONE", KD},
     {SMOG, RX[0], ROW2, "SMOG", KD_S},    {LIFESPAN, RX[1], ROW2, "LIFESPAN", KD_S}, {DUCK, RX[2], ROW2, "DUCK", KD_S},
     {RATE, RX[3], ROW2, "MOD RATE", KD_S},
 };
@@ -63,6 +63,9 @@ constexpr float SEP_Y = 584.0f;
 constexpr float FS_K = 1.4f, FS_Y = 766.0f, LED_Y = 646.0f;
 constexpr float FS_X[3] = {200.0f, 1010.0f, 1200.0f};   /* BYPASS, FREEZE, TAP / OSC */
 constexpr float LOGO_X = 700.0f;   /* (the plate's middle, under the eye in the line above) */
+
+/* the controls that MOD // TIME splits: at SYNC they set both lines, at L or R only that one (as on the original) */
+int rightOf(int p) { return p == TIMEL ? TIMER : p == MOD ? MODR : p == RATE ? RATER : p == WAVE ? WAVER : -1; }
 
 bool hostMenu(juce::Component &c, const juce::MouseEvent &e, juce::RangedAudioParameter *p)
 {
@@ -176,12 +179,10 @@ public:
         const float r = dd * 0.5f;
         return {x - r - 14.0f, y - r - 0.31f * r - 6.0f, 2.0f * r + 34.0f, 2.0f * r + 0.31f * r + 26.0f};
     }
+    int edit() const { return (int)std::lround(panel.proc.apvts.getRawParameterValue("time_edit")->load()); }
     juce::RangedAudioParameter *current() const
     {
-        if (index >= 0)
-            return panel.param(index);
-        const int e = (int)std::lround(panel.proc.apvts.getRawParameterValue("time_edit")->load());   /* TIME: which line */
-        return panel.param(e == 2 ? TIMER : TIMEL);
+        return panel.param(edit() == 2 && rightOf(index) >= 0 ? rightOf(index) : index);
     }
     void paint(juce::Graphics &g) override
     {
@@ -214,34 +215,34 @@ public:
         }
     }
     bool hitTest(int x, int y) override { return juce::Point<float>(R() + 14.0f, R() + 6.0f).getDistanceFrom({(float)x, (float)y}) < d * 0.6f; }
-    int touchIndex() const { return index >= 0 ? index : (current() == panel.param(TIMER) ? TIMER : TIMEL); }
-    /* TIME with MOD // TIME at SYNC sets both lines (the right one keeps its distance to the left one) */
+    int touchIndex() const { return edit() == 2 && rightOf(index) >= 0 ? rightOf(index) : index; }
+    /* a split control at SYNC sets both lines to the same value */
+    bool both() const { return rightOf(index) >= 0 && edit() == 0; }
     void set(float v01)
     {
         auto *p = current();
         if (!p)
             return;
-        const float before = p->getValue();
         p->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, v01));
-        if (index < 0 && (int)std::lround(panel.proc.apvts.getRawParameterValue("time_edit")->load()) == 0)
-            if (auto *r = panel.param(TIMER))
-                r->setValueNotifyingHost(juce::jlimit(0.0f, 1.0f, r->getValue() + p->getValue() - before));
+        if (both())
+            if (auto *r = panel.param(rightOf(index)))
+                r->setValueNotifyingHost(p->getValue());
         panel.touch(touchIndex());
     }
     void begin()
     {
         if (auto *p = current())
             p->beginChangeGesture();
-        if (index < 0)
-            if (auto *r = panel.param(TIMER))
+        if (both())
+            if (auto *r = panel.param(rightOf(index)))
                 r->beginChangeGesture();
     }
     void end()
     {
         if (auto *p = current())
             p->endChangeGesture();
-        if (index < 0)
-            if (auto *r = panel.param(TIMER))
+        if (both())
+            if (auto *r = panel.param(rightOf(index)))
                 r->endChangeGesture();
     }
     void mouseDown(const juce::MouseEvent &e) override
@@ -288,7 +289,7 @@ public:
 
 private:
     Panel &panel;
-    int index;   /* (-1: TIME, which follows MOD // TIME) */
+    int index;   /* (TIME, MOD, MOD RATE follow MOD // TIME: rightOf) */
     float d, shown = -1.0f, startY = 0.0f, startV = 0.0f, wear = 0.3f, twist = 0.0f, imgSc = 0.0f;
     int variant = 0;
     bool right = false;
@@ -308,11 +309,14 @@ public:
         positions = PARAMS[prm].kind == S ? 2 : numChoices(prm);
         variant = (int)(hashU((juce::uint32)prm, 99u) % 7u);
     }
+    int edit() const { return (int)std::lround(panel.proc.apvts.getRawParameterValue("time_edit")->load()); }
+    juce::RangedAudioParameter *target() const { return rightOf(index) >= 0 && edit() == 2 ? panel.param(rightOf(index)) : prmp; }
     int current() const
     {
-        if (!prmp)
+        auto *p = target();
+        if (!p)
             return 0;
-        return juce::jlimit(0, positions - 1, (int)std::lround(prmp->convertFrom0to1(prmp->getValue())));
+        return juce::jlimit(0, positions - 1, (int)std::lround(p->convertFrom0to1(p->getValue())));
     }
     void paint(juce::Graphics &g) override
     {
@@ -341,10 +345,13 @@ public:
         if (!prmp)
             return;
         k = juce::jlimit(0, positions - 1, k);
-        prmp->beginChangeGesture();
-        prmp->setValueNotifyingHost(prmp->convertTo0to1((float)k));
-        prmp->endChangeGesture();
-        panel.touch(index);
+        for (auto *p : {target(), rightOf(index) >= 0 && edit() == 0 ? panel.param(rightOf(index)) : nullptr})
+            if (p) {
+                p->beginChangeGesture();
+                p->setValueNotifyingHost(p->convertTo0to1((float)k));
+                p->endChangeGesture();
+            }
+        panel.touch(rightOf(index) >= 0 && edit() == 2 ? rightOf(index) : index);
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
@@ -371,7 +378,7 @@ public:
             set(e.position.y < (float)getHeight() * 0.5f ? (c == 0 ? 2 : c - 1) : (c == 2 ? 0 : c + 1));
     }
     void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override { set(current() + (w.deltaY > 0 ? -1 : 1)); }
-    swtd::Found tip() const { return {prmp, name}; }
+    swtd::Found tip() const { return {target(), name}; }
 
 private:
     Panel &panel;
@@ -649,7 +656,7 @@ public:
             b += bpm > 1.0f ? "   " + juce::String(bpm, 1) + " BPM" : "   NO TEMPO";
         bool change = t != top || tr != topRight || b != bottom;
         for (int s = 0; s < 2; s++) {
-            const float m = proc.lineMs[(size_t)s].load(), l = proc.lineLvl[(size_t)s].load(), w = proc.lfoNow[(size_t)s].load() * v("mod");
+            const float m = proc.lineMs[(size_t)s].load(), l = proc.lineLvl[(size_t)s].load(), w = proc.lfoNow[(size_t)s].load() * v(s ? "mod_r" : "mod");
             const float f = v(s ? "fb_r" : "fb_l");
             change |= std::abs(m - ms[s]) > 0.5f || std::abs(l - lvl[s]) > 0.01f || std::abs(w - wob[s]) > 0.02f || f != fb[s];
             ms[s] = m, lvl[s] = l, wob[s] = w, fb[s] = f;

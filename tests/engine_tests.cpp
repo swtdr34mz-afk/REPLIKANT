@@ -450,6 +450,39 @@ int main()
         CHECK(jump < 0.12f, "no clicks when TIME jumps: %.3f", jump);
     }
 
+    /* 16b. as on the original: the lines' wobbles apart (MOD R, RATE R), MIX at two o'clock 50/50, FEEDBACK up oscillates */
+    {
+        Engine e;
+        clean(e);
+        e.setParam(MOD, 0.5f), e.setParam(MODR, 0.5f);
+        e.setParam(RATE, 0.2f), e.setParam(RATER, 0.8f);
+        e.reset();
+        std::vector<float> z((size_t)SR, 0.0f);
+        std::vector<float> l1, l2;
+        float diff = 0;
+        for (size_t i = 0; i < z.size(); i += 256) {
+            run(e, std::vector<float>(z.begin(), z.begin() + 256), std::vector<float>(z.begin(), z.begin() + 256));
+            diff = std::max(diff, std::fabs(e.lfo(0) - e.lfo(1)));
+        }
+        CHECK(diff > 0.5f, "MOD RATE L and R apart: the wobbles differ (%.2f)", diff);
+        Engine m;
+        clean(m);
+        m.setParam(MIX, 0.67f);
+        m.setParam(TIMEL, 200.0f), m.setParam(TIMER, 200.0f);
+        m.reset();
+        auto x = impulse(SR, 0.5f);
+        Out o = run(m, x, x);
+        CHECK(std::fabs(o.L[(size_t)(SR * 0.01f)] - 0.8f) < 0.02f, "MIX two o'clock: dry full (%.3f)", o.L[(size_t)(SR * 0.01f)]);
+        Engine f;
+        clean(f);
+        f.setParam(FBL, 1.0f), f.setParam(FBR, 1.0f), f.setParam(TIMEL, 150.0f), f.setParam(TIMER, 150.0f);
+        f.reset();
+        auto b = noiseBurst(SR, 6.0f, 0.05f);
+        Out q = run(f, b, b);
+        CHECK(energy(q.L, SR, 5000, 5900) > 0.5f * energy(q.L, SR, 300, 1200), "FEEDBACK all the way: it keeps going (%.4f vs %.4f)",
+              energy(q.L, SR, 5000, 5900), energy(q.L, SR, 300, 1200));
+    }
+
     /* 16. CPU: a minute of audio */
     {
         Engine e;

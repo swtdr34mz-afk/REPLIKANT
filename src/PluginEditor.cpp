@@ -204,26 +204,28 @@ void neonGlass(juce::Graphics &g, const juce::Path &shape)
     const auto r = shape.getBounds();
     const juce::Colour MAG{0xffff2bd6};
     /* the sign far behind: two blurred bands, magenta upper right, cyan lower left */
-    g.setGradientFill(juce::ColourGradient(MAG.withAlpha(0.22f), r.getRight() - r.getWidth() * 0.22f, r.getY() + r.getHeight() * 0.12f,
-                                           MAG.withAlpha(0.0f), r.getRight() - r.getWidth() * 0.22f + r.getWidth() * 0.32f, r.getY(), true));
+    g.setGradientFill(juce::ColourGradient(MAG.withAlpha(0.16f), r.getRight() - r.getWidth() * 0.22f, r.getY() + r.getHeight() * 0.12f,
+                                           MAG.withAlpha(0.0f), r.getRight() - r.getWidth() * 0.22f + r.getWidth() * 0.45f, r.getY(), true));
     g.fillRect(r);
     g.setGradientFill(juce::ColourGradient(holo::GLOW.withAlpha(0.14f), r.getX() + r.getWidth() * 0.18f, r.getBottom() - r.getHeight() * 0.1f,
                                            holo::GLOW.withAlpha(0.0f), r.getX() + r.getWidth() * 0.18f + r.getWidth() * 0.3f, r.getBottom(), true));
     g.fillRect(r);
-    /* the glares: a broad soft one and a thin sharp one beside it, slanting */
-    auto streak = [&](float x, float w, float a, juce::Colour c) {
-        juce::Path p;
-        const float sl = r.getHeight() * 0.55f;
-        p.startNewSubPath(x, r.getY()), p.lineTo(x + w, r.getY()), p.lineTo(x + w - sl, r.getBottom()), p.lineTo(x - sl, r.getBottom());
-        p.closeSubPath();
-        juce::ColourGradient cg(c.withAlpha(0.0f), x - sl * 0.5f, 0, c.withAlpha(0.0f), x + w - sl * 0.5f, 0, false);
+    /* the glare: soft bands across the glass, slanting, no edges anywhere (a gradient across the band's own direction);
+       brighter towards the top, as a window behind you lies in a screen */
+    auto band = [&](float cx, float w, float a, juce::Colour c) {
+        const juce::Point<float> mid(cx, r.getCentreY());
+        const juce::Point<float> n(0.88f, 0.47f);   /* (across the slant) */
+        juce::ColourGradient cg(c.withAlpha(0.0f), mid.x - n.x * w, mid.y - n.y * w, c.withAlpha(0.0f), mid.x + n.x * w, mid.y + n.y * w, false);
         cg.addColour(0.5, c.withAlpha(a));
         g.setGradientFill(cg);
-        g.fillPath(p);
+        g.fillRect(r);
     };
-    streak(r.getX() + r.getWidth() * 0.58f, r.getWidth() * 0.16f, 0.1f, juce::Colours::white);
-    streak(r.getX() + r.getWidth() * 0.77f, r.getWidth() * 0.022f, 0.24f, juce::Colour(0xffd8f8ff));
-    streak(r.getX() + r.getWidth() * 0.81f, r.getWidth() * 0.008f, 0.2f, MAG.brighter(0.5f));
+    band(r.getX() + r.getWidth() * 0.62f, r.getWidth() * 0.16f, 0.075f, juce::Colours::white);
+    band(r.getX() + r.getWidth() * 0.79f, r.getWidth() * 0.035f, 0.09f, juce::Colour(0xffd8f8ff));
+    band(r.getX() + r.getWidth() * 0.84f, r.getWidth() * 0.03f, 0.05f, MAG.brighter(0.4f));
+    /* (the glare fades as it runs down the glass) */
+    g.setGradientFill(juce::ColourGradient(juce::Colour(0x00000000), 0, r.getY() + r.getHeight() * 0.35f, juce::Colour(0x30000000), 0, r.getBottom(), false));
+    g.fillRect(r);
     /* the top a touch brighter, the bezel's shadow below */
     g.setGradientFill(juce::ColourGradient(juce::Colour(0x0cffffff), 0, r.getY(), juce::Colour(0x00ffffff), 0, r.getY() + r.getHeight() * 0.3f, false));
     g.fillRect(r);

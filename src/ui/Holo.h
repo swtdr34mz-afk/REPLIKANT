@@ -146,7 +146,7 @@ template <class INSIDE> void face(juce::Image &img, float unitsPerPx, INSIDE ins
     /* the glitch: light smeared sideways out of the bright parts, in some rows (a streak per row, fading) */
     for (int y = 0; y < H; y++) {
         const float uy = (float)y * unitsPerPx;
-        const float rowS = smooth(0.5f, 0.75f, vnoise(uy * 0.22f, 5.0f, 51)) * (0.4f + 0.6f * hash((int)(uy / 1.5f), 9, 52));
+        const float rowS = smooth(0.62f, 0.82f, vnoise(uy * 0.22f, 17.0f, 51)) * (0.4f + 0.6f * hash((int)(uy / 1.5f), 9, 52));
         if (rowS < 0.02f)
             continue;
         const float decR = std::exp(-unitsPerPx / 30.0f), decL = std::exp(-unitsPerPx / 12.0f);

@@ -160,6 +160,41 @@ void lensLed(juce::Graphics &g, juce::Point<float> c, float r, float lit, juce::
     g.fillEllipse(c.x - r * 0.62f, c.y - r * 0.7f, r * 0.62f, r * 0.34f);
 }
 
+/* ---- the cyberpunk parts: drawn as light (no chrome) - chamfered shapes, a glow round each line, a white-hot core ---- */
+juce::Path chamfer(juce::Rectangle<float> r, float c)
+{
+    juce::Path p;
+    p.startNewSubPath(r.getX() + c, r.getY());
+    p.lineTo(r.getRight() - c, r.getY()), p.lineTo(r.getRight(), r.getY() + c), p.lineTo(r.getRight(), r.getBottom() - c);
+    p.lineTo(r.getRight() - c, r.getBottom()), p.lineTo(r.getX() + c, r.getBottom()), p.lineTo(r.getX(), r.getBottom() - c);
+    p.lineTo(r.getX(), r.getY() + c);
+    p.closeSubPath();
+    return p;
+}
+void glowStroke(juce::Graphics &g, const juce::Path &p, float w, float bright)
+{
+    for (auto [k, a] : {std::pair{5.0f, 0.06f}, {3.0f, 0.12f}, {1.8f, 0.25f}})
+        g.setColour(holo::GLOW.withAlpha(a * bright)), g.strokePath(p, juce::PathStrokeType(w * k));
+    g.setColour(juce::Colour(0xffbff4ff).withAlpha(juce::jmin(1.0f, 0.55f + 0.45f * bright)));
+    g.strokePath(p, juce::PathStrokeType(w));
+}
+void glowFill(juce::Graphics &g, const juce::Path &p, float bright)
+{
+    for (auto [k, a] : {std::pair{9.0f, 0.06f}, {5.0f, 0.12f}, {2.5f, 0.22f}})
+        g.setColour(holo::GLOW.withAlpha(a * bright)), g.strokePath(p, juce::PathStrokeType(k));
+    auto b = p.getBounds();
+    juce::ColourGradient cg(holo::GLOW.withAlpha(0.9f * bright), b.getX(), b.getY(), holo::GLOW.withAlpha(0.9f * bright), b.getX(), b.getBottom(), false);
+    cg.addColour(0.5, juce::Colour(0xffe8fcff).withAlpha(bright));
+    g.setGradientFill(cg);
+    g.fillPath(p);
+}
+void scanOver(juce::Graphics &g, juce::Rectangle<float> r, float y0)   /* (the projection's lines run through the parts too) */
+{
+    g.setColour(juce::Colours::black.withAlpha(0.35f));
+    for (float y = r.getY() + (3.0f - std::fmod(y0 + r.getY(), 3.0f)); y < r.getBottom(); y += 3.0f)
+        g.fillRect(r.getX(), y + 1.5f, r.getWidth(), 1.0f);
+}
+
 /* ---------------------------------------------------------------------------------- the knob --- */
 /* traced (the body is round: drawn once per size and scale), the pointer printed on the top as it turns */
 class Knob : public juce::Component, public Panel::Live
@@ -320,17 +355,21 @@ public:
     }
     void paint(juce::Graphics &g) override
     {
-        const float sc = pixelScale(g) * TG_K;
-        /* (two positions: the lever up or down; three: up, straight, down) */
-        const int pos = juce::jlimit(0, 2, positions == 2 ? (shown == 0 ? 0 : 2) : shown);
-        if (sc != imgSc && !panel.resizing()) {
-            for (auto &i : imgs)
-                i = {};
-            imgSc = sc;
+        /* a slot of light with a mark per position; the lever: a glowing block in its position */
+        auto r = getLocalBounds().toFloat();
+        const juce::Point<float> c = r.getCentre();
+        const auto slot = juce::Rectangle<float>(22.0f, 46.0f).withCentre(c.translated(0.0f, -8.0f));   /* (clear of its name below) */
+        glowStroke(g, chamfer(slot, 6.0f), 1.0f, 0.55f);
+        const int n = positions;
+        for (int k = 0; k < n; k++) {
+            const float y = slot.getY() + 10.0f + (slot.getHeight() - 20.0f) * (n == 1 ? 0.5f : (float)k / (float)(n - 1));
+            g.setColour(holo::GLOW.withAlpha(0.45f));
+            g.fillRect(slot.getX() - 8.0f, y - 0.6f, 5.0f, 1.2f);
+            g.fillRect(slot.getRight() + 3.0f, y - 0.6f, 5.0f, 1.2f);
+            if (k == shown)
+                glowFill(g, chamfer(juce::Rectangle<float>(14.0f, 14.0f).withCentre({c.x, y}), 3.5f), 1.0f);
         }
-        if (imgs[(size_t)pos].isNull())
-            imgs[(size_t)pos] = holo::part(sr_metal::toggle(pos, 3, variant, FACE, sc), TG_K / sc, (float)getY(), (float)getX());
-        g.drawImage(imgs[(size_t)pos], getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
+        scanOver(g, r, (float)getY());
     }
     void poll() override
     {
@@ -400,15 +439,49 @@ public:
     FootSwitch(Panel &p, Kind k) : panel(p), kind(k), prmp(p.param(k == bypass ? ON : k == freeze ? FREEZE : OSC)) {}
     void paint(juce::Graphics &g) override
     {
-        const float sc = pixelScale(g) * FS_K;
-        if (sc != imgSc && !panel.resizing()) {
-            imgs[0] = imgs[1] = {};
-            imgSc = sc;
+        /* a pad of light: an octagon (two rings), its sign in the middle; pressed, it sinks a hair and burns brighter */
+        const juce::Point<float> c(40.0f * FS_K, 60.0f * FS_K + (down ? 2.0f : 0.0f));
+        const float R = 31.0f * FS_K;
+        auto oct = [&](float rr) {
+            juce::Path p;
+            for (int k = 0; k < 8; k++) {
+                const float a = PI / 8.0f + (float)k * PI / 4.0f;
+                const juce::Point<float> q(c.x + std::cos(a) * rr, c.y + std::sin(a) * rr);
+                k == 0 ? p.startNewSubPath(q) : p.lineTo(q);
+            }
+            p.closeSubPath();
+            return p;
+        };
+        const float b = down ? 1.0f : 0.6f;
+        g.setColour(holo::GLOW.withAlpha(down ? 0.14f : 0.05f));
+        g.fillPath(oct(R * 0.8f));
+        glowStroke(g, oct(R), 1.6f, b);
+        glowStroke(g, oct(R * 0.8f), 1.0f, b * 0.8f);
+        /* (ticks round it, as on a dial) */
+        for (int k = 0; k < 16; k++) {
+            const float a = (float)k * PI / 8.0f;
+            g.setColour(holo::GLOW.withAlpha(0.4f * b));
+            g.drawLine(c.x + std::cos(a) * R * 1.08f, c.y + std::sin(a) * R * 1.08f, c.x + std::cos(a) * R * 1.16f, c.y + std::sin(a) * R * 1.16f, 1.2f);
         }
-        auto &im = imgs[down ? 1 : 0];
-        if (im.isNull())
-            im = holo::part(sr_metal::footswitch(down, kind == bypass ? 1 : kind == freeze ? 2 : 4, PLATE, sc), FS_K / sc, (float)getY(), (float)getX());
-        g.drawImage(im, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
+        juce::Path sign;
+        const float s = R * 0.32f;
+        if (kind == bypass) {   /* the power sign */
+            sign.addCentredArc(c.x, c.y, s, s, 0.0f, 0.55f, 2.0f * PI - 0.55f, true);
+            sign.startNewSubPath(c.x, c.y - s * 1.25f), sign.lineTo(c.x, c.y - s * 0.2f);
+        } else if (kind == freeze) {   /* a crystal: three crossing lines */
+            for (int k = 0; k < 3; k++) {
+                const float a = (float)k * PI / 3.0f;
+                sign.startNewSubPath(c.x - std::cos(a) * s * 1.2f, c.y - std::sin(a) * s * 1.2f);
+                sign.lineTo(c.x + std::cos(a) * s * 1.2f, c.y + std::sin(a) * s * 1.2f);
+            }
+        } else {   /* tap: a beat, and the wave it starts */
+            sign.addEllipse(c.x - s * 1.1f, c.y - s * 0.25f, s * 0.5f, s * 0.5f);
+            sign.startNewSubPath(c.x - s * 0.3f, c.y);
+            for (int k = 0; k <= 12; k++)
+                sign.lineTo(c.x - s * 0.3f + s * 1.5f * (float)k / 12.0f, c.y - s * 0.55f * std::sin((float)k / 12.0f * 2.0f * PI));
+        }
+        glowStroke(g, sign, 1.6f, b + 0.2f);
+        scanOver(g, getLocalBounds().toFloat(), (float)getY());
     }
     void poll() override {}
     bool hitTest(int x, int y) override
@@ -471,7 +544,17 @@ class Led : public juce::Component, public Panel::Live
 {
 public:
     std::function<float()> lit;
-    void paint(juce::Graphics &g) override { lensLed(g, getLocalBounds().toFloat().getCentre(), 12.0f, shown, AMBER); }
+    void paint(juce::Graphics &g) override
+    {
+        /* a diamond of light: lit, white-hot with a bloom; off, only its outline */
+        const auto c = getLocalBounds().toFloat().getCentre();
+        juce::Path d;
+        const float r = 9.0f;
+        d.startNewSubPath(c.x, c.y - r), d.lineTo(c.x + r, c.y), d.lineTo(c.x, c.y + r), d.lineTo(c.x - r, c.y), d.closeSubPath();
+        if (shown > 0.05f)
+            glowFill(g, d, shown);
+        glowStroke(g, d, 1.0f, 0.4f + 0.6f * shown);
+    }
     void poll() override
     {
         const float l = lit ? lit() : 0.0f;

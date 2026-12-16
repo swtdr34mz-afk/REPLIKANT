@@ -52,7 +52,7 @@ jobs:
           vf, cm = pathlib.Path("VERSION"), pathlib.Path("CMakeLists.txt")
           pv = r"^(project\(\S+ VERSION )([0-9.]+)"
           cur = vf.read_text().strip() if vf.exists() else re.search(pv, cm.read_text(), re.M).group(2)
-          if os.environ["OUT"] == "no":
+          if os.environ["OUT"] == "no" and cur != "0.0.0":
               # VERSION raised by hand and not out yet: that number; its own section, if there is one, wins
               if re.search(r"^## " + re.escape(cur) + r"\s*$", t, re.M): raise SystemExit
               new = cur

@@ -1,9 +1,7 @@
 # Changes
 
 ## Unreleased
-
-## 0.0.0
-- First release: REPLIKANT, a stereo analog delay pedal in the spirit of the Walrus Audio Meraki - projected as a hologram
+- [major] First release: REPLIKANT, a stereo analog delay pedal in the spirit of the Walrus Audio Meraki - projected as a hologram
 - Two bucket-brigade lines, left and right: the longer the time, the darker and grainier the repeats
 - Analog all the way: a warm input stage, tape saturation with wow, flutter and head bump on every repeat
 - PARALLEL, PING-PONG and SERIES, a quarter, a dotted eighth or an eighth per line, tap tempo or the host's tempo

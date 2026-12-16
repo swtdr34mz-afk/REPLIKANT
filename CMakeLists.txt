@@ -69,6 +69,7 @@ juce_add_binary_data(RplData SOURCES
     fonts/FiraSans-Bold.ttf
     fonts/AnonymousPro-Bold.ttf
     fonts/ArchivoBlack-Regular.ttf
+    fonts/ChakraPetch-SemiBold.ttf
     res/swtdr34mz-tag.png)
 
 set(RPL_SOURCES

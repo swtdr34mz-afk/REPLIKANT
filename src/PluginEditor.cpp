@@ -35,28 +35,28 @@ const Sec SECS[] = {{"THE LINES", 70, 60, 780, 572}, {"REPLICANT", 800, 60, 1332
 inline juce::Rectangle<float> secBox(const Sec &s) { return {s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0}; }
 
 /* the knobs: the original's six big ones, the replicant's four smaller ones */
-constexpr float KD = 112.0f, KD_S = 84.0f;
-constexpr float LX[3] = {175, 410, 645}, RX[4] = {876, 1013, 1150, 1287};
+constexpr float KD = 112.0f, KD_S = 76.0f;
+constexpr float LX[3] = {175, 410, 645}, RX[5] = {872, 977.5f, 1083, 1188.5f, 1294};   /* (the replicant's five; RAIN in the middle) */
 constexpr float ROW1 = 162.0f, ROW2 = 342.0f, TROW = 482.0f;
 struct KnobAt { int param; float x, y; const char *name; float d; };
 const KnobAt KNOBS[] = {
     {FBL, LX[0], ROW1, "FEEDBACK L", KD}, {MIX, LX[1], ROW1, "MIX", KD},     {FBR, LX[2], ROW1, "FEEDBACK R", KD},
     {MOD, LX[0], ROW2, "MOD", KD},        {TIMEL, LX[1], ROW2, "TIME", KD},     {TONE, LX[2], ROW2, "TONE", KD},
-    {SMOG, RX[0], ROW2, "SMOG", KD_S},    {LIFESPAN, RX[1], ROW2, "LIFESPAN", KD_S}, {DUCK, RX[2], ROW2, "DUCK", KD_S},
-    {RATE, RX[3], ROW2, "MOD RATE", KD_S},
+    {SMOG, RX[0], ROW2, "SMOG", KD_S},    {LIFESPAN, RX[1], ROW2, "LIFESPAN", KD_S}, {RAIN, RX[2], ROW2, "RAIN", KD_S},
+    {DUCK, RX[3], ROW2, "DUCK", KD_S},    {RATE, RX[4], ROW2, "MOD RATE", KD_S},
 };
 /* the toggles: positions top to bottom = the printed names left to right */
 struct ToggleAt { int param; float x; const char *name; const char *pos; int symbols; };   /* symbols: 1 notes, 2 waves */
 const ToggleAt TOGGLES[] = {
     {DIVL, LX[0], "DIV L", "", 1},              {PATH, 332, "FEEDBACK PATH", "P / PP / S", 0},
     {EDIT, 489, "MOD // TIME", "SYNC - L - R", 0}, {DIVR, LX[2], "DIV R", "", 1},
-    {WAVE, RX[0], "WAVE", "", 2},               {PHASE, RX[1], "PHASE", "0 - 90 - 180", 0},
-    {SYNC, RX[2], "SYNC", "FREE / HOST", 0},    {TRAILS, RX[3], "TRAILS", "OFF / ON", 0},
+    {WAVE, RX[0], "WAVE", "", 2},               {PHASE, RX[1], "PHASE", "0 - 90 - 180", 0},   /* (none under RAIN) */
+    {SYNC, RX[3], "SYNC", "FREE / HOST", 0},    {TRAILS, RX[4], "TRAILS", "OFF / ON", 0},
 };
 constexpr float TG_K = 1.75f;   /* the toggles' size (their picture: 40 x 54 units) */
 /* the display and its encoder */
 const juce::Rectangle<float> OLED_R(846, 96, 362, 128);
-const juce::Point<float> ENC_AT(RX[3], 160);
+const juce::Point<float> ENC_AT(RX[4], 160);
 /* the plate and the footswitches (their axis), their LEDs */
 const juce::Rectangle<float> PLATE_R(76, 600, 1248, 246);
 constexpr float SEP_Y = 584.0f;
@@ -231,6 +231,22 @@ void neonGlass(juce::Graphics &g, const juce::Path &shape)
     g.fillRect(r);
     g.setGradientFill(juce::ColourGradient(juce::Colour(0x00000000), 0, r.getBottom() - r.getHeight() * 0.22f, juce::Colour(0x55000000), 0, r.getBottom(), false));
     g.fillRect(r);
+}
+
+/* display lettering, cyberpunk: Chakra Petch (D4WN's), a glow, the colours split a hair (magenta right, cyan left) */
+void cyberText(juce::Graphics &g, const juce::Font &f, const juce::String &t, juce::Rectangle<float> r, juce::Justification j, float alpha = 1.0f)
+{
+    const juce::Colour MAG{0xffff2bd6};
+    g.setFont(f);
+    g.setColour(holo::GLOW.withAlpha(0.18f * alpha));
+    for (auto o : {juce::Point<float>(-1.2f, 0), {1.2f, 0}, {0, -1.2f}, {0, 1.2f}})
+        g.drawText(t, r.translated(o.x, o.y), j, false);
+    g.setColour(MAG.withAlpha(0.45f * alpha));
+    g.drawText(t, r.translated(1.3f, 0.0f), j, false);
+    g.setColour(holo::GLOW.withAlpha(0.6f * alpha));
+    g.drawText(t, r.translated(-1.0f, 0.0f), j, false);
+    g.setColour(juce::Colour(0xffd8f8ff).withAlpha(alpha));
+    g.drawText(t, r, j, false);
 }
 
 /* a knob in PROBLEM 6's glass skin, in light: segments round it, a bar, the hub */
@@ -693,19 +709,17 @@ class Oled : public juce::Component, public Panel::Live
 {
 public:
     explicit Oled(Panel &p) : panel(p) {}
+    juce::Typeface::Ptr face = juce::Typeface::createSystemTypefaceFor(BinaryData::ChakraPetchSemiBold_ttf, BinaryData::ChakraPetchSemiBold_ttfSize);
     void paint(juce::Graphics &g) override
     {
         auto r = getLocalBounds().toFloat();
         g.setColour(juce::Colour(0xff02070b));
         g.fillRect(r);
         auto in = r.reduced(12.0f, 9.0f);
-        auto mono = [&](float h) { return sui::font(sui::Face::mono, h); };
+        auto mono = [&](float h) { return juce::Font(juce::FontOptions(face).withHeight(h)).withExtraKerningFactor(0.08f); };
         auto head = in.removeFromTop(19.0f);
-        g.setFont(mono(17.0f));
-        g.setColour(OLED);
-        g.drawText(top, head, juce::Justification::centredLeft, false);
-        g.setColour(OLED.withAlpha(0.7f));
-        g.drawText(topRight, head, juce::Justification::centredRight, false);
+        cyberText(g, mono(19.0f), top, head, juce::Justification::centredLeft);
+        cyberText(g, mono(17.0f), topRight, head, juce::Justification::centredRight, 0.75f);
         g.setColour(OLED.withAlpha(0.3f));
         g.drawHorizontalLine((int)head.getBottom() + 3, in.getX(), in.getRight());
         in.removeFromTop(8.0f);
@@ -720,9 +734,7 @@ public:
             g.drawVerticalLine((int)(lanes.getX() + lw * (float)k / 8.0f), lanes.getY(), lanes.getBottom());
         for (int s = 0; s < 2; s++) {
             auto lane = juce::Rectangle<float>(lanes.getX(), lanes.getY() + lanes.getHeight() * 0.5f * (float)s, lw, lanes.getHeight() * 0.5f).reduced(0, 3);
-            g.setColour(OLED.withAlpha(0.55f));
-            g.setFont(mono(12.0f));
-            g.drawText(s ? "R" : "L", lane.withWidth(12.0f), juce::Justification::centredLeft, false);
+            cyberText(g, mono(13.0f), s ? "R" : "L", lane.withWidth(12.0f), juce::Justification::centredLeft, 0.7f);
             const float base = lane.getBottom() - 2.0f, x0 = lane.getX() + 16.0f, w = lane.getRight() - x0;
             g.setColour(OLED.withAlpha(0.35f));
             g.drawHorizontalLine((int)base, x0, lane.getRight());
@@ -746,18 +758,13 @@ public:
             }
         }
         /* the states */
-        g.setFont(mono(12.0f));
-        if (frozen || osc) {
-            g.setColour(OLED);
-            g.drawText(frozen ? "FROZEN" : "OSC", lanes.withTrimmedLeft(lw - 70.0f).withHeight(14.0f), juce::Justification::centredRight, false);
-        }
+        if (frozen || osc)
+            cyberText(g, mono(13.0f), frozen ? "FROZEN" : "OSC", lanes.withTrimmedLeft(lw - 70.0f).withHeight(14.0f), juce::Justification::centredRight);
         if (duck < 0.97f) {   /* (DUCK at work: a bar, how far the repeats step aside) */
             g.setColour(OLED.withAlpha(0.6f));
             g.fillRect(juce::Rectangle<float>(lanes.getRight() - 4.0f, lanes.getY() + lanes.getHeight() * duck, 3.0f, lanes.getHeight() * (1.0f - duck)));
         }
-        g.setColour(OLED.withAlpha(0.8f));
-        g.setFont(mono(14.0f));
-        g.drawText(bottom, foot, juce::Justification::centred, false);
+        cyberText(g, mono(15.0f), bottom, foot, juce::Justification::centred, 0.85f);
         {
             juce::Path gl;
             gl.addRectangle(r);
@@ -921,6 +928,7 @@ class Gimmick : public juce::Component, public Panel::Live
 {
 public:
     explicit Gimmick(Panel &p) : panel(p) { setInterceptsMouseClicks(false, false); }
+    juce::Typeface::Ptr face = juce::Typeface::createSystemTypefaceFor(BinaryData::ChakraPetchSemiBold_ttf, BinaryData::ChakraPetchSemiBold_ttfSize);
     /* centred between the BYPASS pad's ticks (x 250) and the name's first letter (x ~532), and on the name's middle */
     static juce::Rectangle<float> area() { return juce::Rectangle<float>(180.0f, 180.0f).withCentre({391.0f, 728.0f}); }
     void poll() override
@@ -996,12 +1004,10 @@ public:
         g.fillPath(chamfer(scr, 8.0f));
         glowStroke(g, chamfer(scr, 8.0f), 1.0f, 0.6f);
         auto in = scr.reduced(10.0f, 8.0f);
-        g.setFont(sui::font(sui::Face::mono, 12.0f));
-        g.setColour(OLED);
-        g.drawText("LIFESPAN", in.removeFromTop(14.0f), juce::Justification::centredLeft, false);
+        const auto cf = juce::Font(juce::FontOptions(face).withHeight(13.0f)).withExtraKerningFactor(0.08f);
+        cyberText(g, cf, "LIFESPAN", in.removeFromTop(14.0f), juce::Justification::centredLeft);
         const float life = panel.proc.apvts.getRawParameterValue("lifespan")->load();
-        g.setColour(OLED.withAlpha(0.7f));
-        g.drawText(juce::String((int)std::lround(life * 100.0f)) + "%", in.withHeight(14.0f).translated(0.0f, -14.0f), juce::Justification::centredRight, false);
+        cyberText(g, cf, juce::String((int)std::lround(life * 100.0f)) + "%", in.withHeight(14.0f).translated(0.0f, -14.0f), juce::Justification::centredRight, 0.8f);
         auto foot = in.removeFromBottom(14.0f);
         in.removeFromBottom(4.0f);
         const int n = 8;
@@ -1010,8 +1016,7 @@ public:
             auto bar = juce::Rectangle<float>(in.getX() + w * (float)i + 2.0f, in.getBottom() - h, w - 4.0f, h);
             glowFill(g, chamfer(bar, 1.5f), 0.9f - 0.08f * (float)i);
         }
-        g.setColour(OLED.withAlpha(0.6f));
-        g.drawText("REPEATS  1 > 8", foot, juce::Justification::centredLeft, false);
+        cyberText(g, cf, "REPEATS  1 > 8", foot, juce::Justification::centredLeft, 0.7f);
         neonGlass(g, chamfer(scr, 8.0f));
 #else
         /* a radar: every repeat a ring running out and fading */

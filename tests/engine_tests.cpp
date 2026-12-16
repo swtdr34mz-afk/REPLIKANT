@@ -483,6 +483,34 @@ int main()
               energy(q.L, SR, 5000, 5900), energy(q.L, SR, 300, 1200));
     }
 
+    /* 16c. RAIN: the echo breaks into drops - light lands before and after where the plain echo would; nothing runs away */
+    {
+        float spill[2];
+        for (int k = 0; k < 2; ++k) {
+            Engine e;
+            clean(e);
+            e.setParam(RAIN, k ? 1.0f : 0.0f);
+            e.setParam(TIMEL, 300.0f), e.setParam(TIMER, 300.0f);
+            e.reset();
+            auto x = noiseBurst(SR, 1.0f, 0.03f);
+            Out o = run(e, x, x);
+            CHECK(o.finite && o.peak <= 0.971f, "RAIN %d: finite, under the net (%.3f)", k, o.peak);
+            spill[k] = energy(o.L, SR, 200, 270) + energy(o.L, SR, 360, 500) + energy(o.R, SR, 200, 270) + energy(o.R, SR, 360, 500);
+        }
+        CHECK(spill[1] > 10.0f * spill[0] + 1e-6f, "RAIN scatters the echo in time: %.6f -> %.6f", spill[0], spill[1]);
+        Engine e;
+        e.prepare(SR, 512);
+        float v[NPARAMS];
+        presetValues(1, v);
+        setAll(e, v);
+        e.setParam(RAIN, 1.0f), e.setParam(FBL, 1.0f), e.setParam(FBR, 1.0f);
+        e.reset();
+        std::vector<float> L, R;
+        sig::stabs(L, R, SR, 8.0f, 1.2f);
+        Out o = run(e, L, R);
+        CHECK(o.finite && o.peak <= 0.971f, "RAIN all up with full feedback: %.3f", o.peak);
+    }
+
     /* 16. CPU: a minute of audio */
     {
         Engine e;

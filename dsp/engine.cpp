@@ -216,6 +216,14 @@ struct Line {
 };
 }
 
+/* a drop of RAIN: a short, windowed piece read out of a line, now and then an octave up, placed somewhere in the field */
+struct Drop {
+    bool on = false;
+    int line = 0;
+    float d = 0, rate = 1, t = 0, len = 1, gl = 0, gr = 0;
+};
+constexpr int NDROPS = 24;
+
 struct Engine::Impl {
     float sr = 48000.0f;
     float p[NPARAMS];
@@ -223,6 +231,8 @@ struct Engine::Impl {
     Line ln[2];
     Rng rng;
     int cc = 0;
+    Drop drops[NDROPS];
+    float dropAcc = 0, rainOut[2] = {}, rainSm = 0;
 
     /* control-rate values */
     float targetD[2] = {}, lineT[2] = {420, 420};
@@ -279,6 +289,9 @@ struct Engine::Impl {
         quiet = 0;
         asleep = false;
         cc = 0;
+        for (auto &dr : drops)
+            dr.on = false;
+        dropAcc = 0, rainSm = p[RAIN];
         control();
         for (int s = 0; s < 2; ++s)
             ln[s].D = targetD[s];
@@ -454,6 +467,42 @@ struct Engine::Impl {
                 l.y = gl * lo + gh * (rc - lo);
             }
 
+            /* RAIN: drops spawned from the lines, more with more RAIN; their sum, and how much of it goes back in */
+            rainSm += (p[RAIN] - rainSm) * aMix;
+            rainOut[0] = rainOut[1] = 0;
+            if (rainSm > 1e-4f) {
+                dropAcc += (3.0f + 34.0f * rainSm * rainSm) / sr;
+                while (dropAcc >= 1.0f) {
+                    dropAcc -= 1.0f;
+                    for (auto &dr : drops)
+                        if (!dr.on) {
+                            dr.on = true;
+                            dr.line = rng.next() > 0.0f ? 1 : 0;
+                            dr.d = ln[dr.line].D * (0.85f + 0.3f * (0.5f + 0.5f * rng.next())) + 0.004f * sr;
+                            dr.rate = rng.next() > 0.6f ? 2.0f : 1.0f + 0.004f * rng.next();   /* (some drops an octave up: they glitter) */
+                            dr.len = (0.012f + 0.05f * (0.5f + 0.5f * rng.next())) * sr;
+                            dr.t = 0;
+                            const float pr = rng.next(), pan = (pr < 0.0f ? -1.0f : 1.0f) * (0.45f + 0.55f * std::fabs(pr));   /* (out to the sides) */
+                            dr.gl = std::sqrt(0.5f * (1.0f - pan)), dr.gr = std::sqrt(0.5f * (1.0f + pan));
+                            break;
+                        }
+                }
+                for (auto &dr : drops) {
+                    if (!dr.on)
+                        continue;
+                    const float ph = dr.t / dr.len;
+                    const float win = 0.5f - 0.5f * std::cos(TWO_PI * ph);
+                    const float v = ln[dr.line].read(std::max(4.0f, dr.d)) * win;
+                    rainOut[0] += v * dr.gl, rainOut[1] += v * dr.gr;
+                    dr.d -= dr.rate - 1.0f;   /* (faster than the tape: it reads ahead) */
+                    dr.t += 1.0f;
+                    if (dr.t >= dr.len || dr.d < 4.0f)
+                        dr.on = false;
+                }
+                const float norm = 2.6f / std::sqrt(1.0f + 0.06f * (3.0f + 34.0f * rainSm * rainSm));
+                rainOut[0] *= norm, rainOut[1] *= norm;
+            }
+
             /* the paths */
             const float fbBase[2] = {fbk[0] + (1.12f - fbk[0]) * oscSm, fbk[1] + (1.12f - fbk[1]) * oscSm};
             float fb[2];
@@ -461,8 +510,10 @@ struct Engine::Impl {
                 fb[s] = fbBase[s] + (1.0f - fbBase[s]) * frzSm;
             loopNow = std::max(fb[0], fb[1]);
             float loopY[2];
-            for (int s = 0; s < 2; ++s)   /* frozen, the loop takes the line's raw output: nothing lost per pass */
+            for (int s = 0; s < 2; ++s) {   /* frozen, the loop takes the line's raw output: nothing lost per pass */
                 loopY[s] = ln[s].y + (ln[s].yRaw - ln[s].y) * frzSm;
+                loopY[s] += (rainOut[s] - loopY[s]) * 0.45f * rainSm * (1.0f - frzSm);   /* (every pass breaks up a little more) */
+            }
             /* the input stage: a preamp that leans a little (even harmonics), only on the way into the lines */
             const float pl = preamp(xl), pr = preamp(xr), mono = 0.5f * (pl + pr);
             float w[2];
@@ -516,7 +567,8 @@ struct Engine::Impl {
             const float dryMix = std::min(1.0f, (1.0f - mixSm) / 0.33f), wetMix = std::min(1.0f, mixSm / 0.67f);
             const float dryG = 1.0f + (dryMix - 1.0f) * onSm;
             const float wetG = 0.92f * wetMix * duckG * (trails ? 1.0f : onSm);
-            float ol = dryG * xl + wetG * ln[0].y, orr = dryG * xr + wetG * ln[1].y;
+            const float keep = 1.0f - 0.65f * rainSm;
+            float ol = dryG * xl + wetG * (ln[0].y * keep + rainOut[0] * rainSm), orr = dryG * xr + wetG * (ln[1].y * keep + rainOut[1] * rainSm);
             for (float *o : {&ol, &orr}) {
                 const float a = std::fabs(*o);
                 if (a > KNEE)

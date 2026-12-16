@@ -15,6 +15,7 @@ static const swtd::TipText kTips[] = {
     { "MOD // TIME", u8"What TIME, MOD, MOD RATE, WAVE and the taps set: both lines (SYNC), only L or only R." },
     { "SMOG", u8"Smears the repeats into a cloud, more with every pass." },
     { "LIFESPAN", u8"Every repeat ages: darker, thinner, a slow wander, a little grit." },
+    { "RAIN", u8"The repeats break into drops that fall across the stereo field, more with every pass - like tears in rain." },
     { "DUCK", u8"The repeats step aside while you play and come back in the gaps." },
     { "MOD RATE", u8"How fast the lines wobble, 0.05 to 8 Hz. MOD // TIME picks which line." },
     { "WAVE", u8"The wobble's shape: sine, square or random steps. MOD // TIME picks which line." },

@@ -30,3 +30,5 @@ P(OSC,      "osc",       "Oscillate",    0.0f, 1.0f, 0.0f,  S)        /* held: t
 P(MODR,     "mod_r",     "Mod R",        0.0f, 1.0f, 0.2f,  C)
 P(RATER,    "rate_r",    "Rate R",       0.0f, 1.0f, 0.3f,  C)
 P(WAVER,    "wave_r",    "Wave R",       0.0f, 2.0f, 0.0f,  K)
+/* the replicant's rain: the repeats break into drops that fall across the stereo field ("like tears in rain") */
+P(RAIN,     "rain",      "Rain",         0.0f, 1.0f, 0.0f,  C)

@@ -43,6 +43,12 @@ Drehregler im Glass Skin von PROBLEM 6 (Segmentring + Balken + Nabe, glassKnob),
 aus Licht (chamfer, glowStroke/glowFill), links auf der Platte das LIFESPAN-Display (Gimmick, RPL_GIMMICK 3; 1 Spulen, 2 Pegel,
 4 Radar waren die Vorschläge), mittig zwischen BYPASS und Schriftzug.
 
+## RAIN (16.12., Toms Wahl aus RAIN/BLOOM/MEMORY/ENHANCE)
+Granular-Tropfen aus den Linien (24 Grains, 12–62 ms, Hann, 40 % eine Oktave höher, Pan zu den Seiten), Dichte 3–37/s,
+mischt sich ins Wet (Linien × 1−0,65·RAIN) und zu 45 % in die Schleife (jede Runde zerfällt mehr). Param `rain` (letzter).
+GUI: fünf Regler im REPLICANT-Bereich (RAIN mittig, darunter kein Schalter). Display-Schrift Chakra Petch (aus D4WN, OFL)
+mit Glow und Magenta/Cyan-Versatz (cyberText); Bildschirm-Glas: neonGlass (weich, ohne Kanten).
+
 ## Offen
 - Toms Abnahme Look (Hologramm) + Klang mit seinen WAVs (angefragt), dann `hold` weg → 1.0.0 ([major] steht in CHANGES).
 - Homepage: Karte (FX, „in the spirit of the Walrus Audio Meraki“), Manual (tools/manuals/content.py, Slug replikant),

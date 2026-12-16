@@ -195,6 +195,35 @@ void scanOver(juce::Graphics &g, juce::Rectangle<float> r, float y0)   /* (the p
         g.fillRect(r.getX(), y + 1.5f, r.getWidth(), 1.0f);
 }
 
+/* a knob in PROBLEM 6's glass skin, in light: segments round it, a bar, the hub */
+void glassKnob(juce::Graphics &g, juce::Point<float> c, float R, float pos, float wear)
+{
+    const float a0 = -0.75f * PI, a1 = 0.75f * PI, th = juce::jmax(3.0f, R * 0.24f);
+    const int n = juce::jlimit(11, 21, (int)(R * 0.36f));
+    for (int i = 0; i < n; i++) {
+        const float t0 = a0 + (a1 - a0) * (float)i / (float)n + 0.045f, t1 = a0 + (a1 - a0) * (float)(i + 1) / (float)n - 0.045f;
+        juce::Path p;
+        p.addCentredArc(c.x, c.y, R, R, 0.0f, t0, t1, true);
+        p.lineTo(c.getPointOnCircumference(R - th, t1));
+        p.addCentredArc(c.x, c.y, R - th, R - th, 0.0f, t1, t0, false);
+        p.closeSubPath();
+        const bool on = ((float)i + 0.5f) / (float)n <= pos + 0.25f / (float)n;
+        if (on)
+            glowFill(g, p, 0.95f);
+        else {
+            g.setColour(holo::GLOW.withAlpha(0.09f));
+            g.fillPath(p);
+        }
+    }
+    const float ang = a0 + pos * (a1 - a0);
+    juce::Path bar, hub;
+    bar.addLineSegment(juce::Line<float>(c.getPointOnCircumference(R * 0.22f, ang), c.getPointOnCircumference(R - th - juce::jmax(2.0f, R * 0.12f), ang)),
+                       juce::jmax(1.8f, R * 0.13f));
+    hub.addEllipse(juce::Rectangle<float>(R * 0.26f, R * 0.26f).withCentre(c));
+    glowFill(g, bar, 1.0f - 0.15f * wear);
+    glowFill(g, hub, 0.9f);
+}
+
 /* ---------------------------------------------------------------------------------- the knob --- */
 /* traced (the body is round: drawn once per size and scale), the pointer printed on the top as it turns */
 class Knob : public juce::Component, public Panel::Live
@@ -221,23 +250,10 @@ public:
     }
     void paint(juce::Graphics &g) override
     {
-        const float sc = pixelScale(g);
-        if (img.isNull() || (sc != imgSc && !panel.resizing())) {
-            img = holo::part(sr_metal::goldKnob(R(), variant, wear, FACE, sc), 1.0f / sc, (float)getY(), (float)getX());
-            imgSc = sc;
-        }
-        g.drawImage(img, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
-        /* the pointer: a white triangle on the top (the top shows R*0.31 higher than the axis) */
-        const juce::Point<float> top(R() + 14.0f, R() * 0.31f + 6.0f + R() - R() * 0.31f);
-        const float a = -0.75f * PI + 1.5f * PI * juce::jlimit(0.0f, 1.0f, shown) + twist;
-        const float rr = R() * 0.6f, s = R() * 0.17f;
-        juce::Path tri;
-        tri.addTriangle(0.0f, -s, -s * 0.78f, s * 0.62f, s * 0.78f, s * 0.62f);
-        tri.applyTransform(juce::AffineTransform::rotation(a).translated(top.x + std::sin(a) * rr, top.y - std::cos(a) * rr));
-        g.setColour(holo::GLOW.withAlpha(0.35f));
-        g.strokePath(tri, juce::PathStrokeType(2.5f));
-        g.setColour(juce::Colour(0xffd8f8ff).withAlpha(0.95f - 0.12f * wear));
-        g.fillPath(tri);
+        /* PROBLEM 6's glass skin: a ring of light segments, lit up to the value, the rest faintly there; a bar from the
+           hub to the ring (the top of the knob sits where the traced cap was: R + 6 down from the box's top) */
+        glassKnob(g, {R() + 14.0f, R() + 6.0f + R() * 0.31f}, R(), shown, wear);
+        scanOver(g, getLocalBounds().toFloat(), (float)getY());
     }
     void poll() override
     {
@@ -576,17 +592,28 @@ public:
     static constexpr float D = 66.0f;
     void paint(juce::Graphics &g) override
     {
-        const float sc = pixelScale(g);
-        if (img.isNull() || (sc != imgSc && !panel.resizing())) {
-            img = holo::part(sr_metal::goldKnob(D * 0.5f, 77, 0.6f, FACE, sc), 1.0f / sc, (float)getY(), (float)getX());
-            imgSc = sc;
-        }
-        g.drawImage(img, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
-        /* a dot that turns with the clicks */
+        /* endless: a ring of faint segments, the one under the dot lit */
         const float r = D * 0.5f;
-        const juce::Point<float> top(r + 14.0f, r + 6.0f);
-        g.setColour(juce::Colour(0xffd8f8ff).withAlpha(0.9f));
-        g.fillEllipse(juce::Rectangle<float>(5.0f, 5.0f).withCentre({top.x + std::sin(turn) * r * 0.58f, top.y - std::cos(turn) * r * 0.58f}));
+        const juce::Point<float> c(r + 14.0f, r + 6.0f + r * 0.31f);
+        const int n = 16;
+        const float th = r * 0.22f;
+        const int litK = ((int)std::floor(turn / (2.0f * PI) * (float)n) % n + n) % n;
+        for (int i = 0; i < n; i++) {
+            const float t0 = 2.0f * PI * (float)i / (float)n + 0.06f, t1 = 2.0f * PI * (float)(i + 1) / (float)n - 0.06f;
+            juce::Path p;
+            p.addCentredArc(c.x, c.y, r, r, 0.0f, t0, t1, true);
+            p.lineTo(c.getPointOnCircumference(r - th, t1));
+            p.addCentredArc(c.x, c.y, r - th, r - th, 0.0f, t1, t0, false);
+            p.closeSubPath();
+            if (i == litK)
+                glowFill(g, p, 1.0f);
+            else
+                g.setColour(holo::GLOW.withAlpha(0.12f)), g.fillPath(p);
+        }
+        juce::Path hub;
+        hub.addEllipse(juce::Rectangle<float>(r * 0.3f, r * 0.3f).withCentre(c));
+        glowFill(g, hub, 0.8f);
+        scanOver(g, getLocalBounds().toFloat(), (float)getY());
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
@@ -843,6 +870,132 @@ private:
     double nextGlitch = 0.0, glitchUntil = 0.0;
     bool wasGlitch = false;
 };
+
+/* the gimmick left of the name on the plate (RPL_GIMMICK 1 reels, 2 level columns, 3 LIFESPAN screen, 4 radar) */
+#ifndef RPL_GIMMICK
+#define RPL_GIMMICK 1
+#endif
+class Gimmick : public juce::Component, public Panel::Live
+{
+public:
+    explicit Gimmick(Panel &p) : panel(p) { setInterceptsMouseClicks(false, false); }
+    static juce::Rectangle<float> area() { return {275.0f, 630.0f, 180.0f, 180.0f}; }
+    void poll() override
+    {
+        const double now = juce::Time::getMillisecondCounterHiRes() * 0.001;
+        const float ms = juce::jmax(40.0f, panel.proc.lineMs[0].load());
+        const bool frz = panel.proc.apvts.getRawParameterValue("freeze")->load() > 0.5f;
+        if (!frz)
+            turn += (float)(now - last) * 1.6f * 420.0f / ms;   /* (the longer the time, the slower the reels) */
+        last = now;
+        lv[0] = 0.8f * lv[0] + 0.2f * panel.proc.meterIn.load();
+        lv[1] = 0.8f * lv[1] + 0.2f * panel.proc.meterOut.load();
+        repaint();
+    }
+    void paint(juce::Graphics &g) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const auto c = r.getCentre();
+#if RPL_GIMMICK == 1
+        /* two tape reels of light and the tape running over a head between them */
+        for (int k = 0; k < 2; k++) {
+            const juce::Point<float> rc(c.x + (k ? 44.0f : -44.0f), c.y - 18.0f);
+            const float R = 38.0f, hub = 9.0f;
+            juce::Path rim, inner, spokes;
+            rim.addEllipse(rc.x - R, rc.y - R, 2 * R, 2 * R);
+            inner.addEllipse(rc.x - R * 0.72f, rc.y - R * 0.72f, R * 1.44f, R * 1.44f);   /* (the tape wound on it) */
+            for (int s = 0; s < 3; s++) {
+                const float a = turn * (k ? 1.0f : 1.15f) + (float)s * 2.0f * PI / 3.0f;
+                spokes.addCentredArc(rc.x, rc.y, R * 0.5f, R * 0.5f, 0.0f, a - 0.35f, a + 0.35f, true);
+                spokes.startNewSubPath(rc.x + std::sin(a) * hub, rc.y - std::cos(a) * hub);
+                spokes.lineTo(rc.x + std::sin(a) * R * 0.5f, rc.y - std::cos(a) * R * 0.5f);
+            }
+            spokes.addEllipse(rc.x - hub, rc.y - hub, 2 * hub, 2 * hub);
+            glowStroke(g, rim, 1.3f, 0.8f);
+            g.setColour(holo::GLOW.withAlpha(0.07f));
+            g.fillPath(inner);
+            glowStroke(g, inner, 0.8f, 0.45f);
+            glowStroke(g, spokes, 1.2f, 0.9f);
+        }
+        juce::Path tape;
+        tape.startNewSubPath(c.x - 44.0f - 38.0f * 0.72f, c.y - 18.0f);
+        tape.lineTo(c.x - 30.0f, c.y + 48.0f), tape.lineTo(c.x + 30.0f, c.y + 48.0f);
+        tape.lineTo(c.x + 44.0f + 38.0f * 0.72f, c.y - 18.0f);
+        glowStroke(g, tape, 1.0f, 0.6f);
+        glowFill(g, chamfer(juce::Rectangle<float>(26.0f, 10.0f).withCentre({c.x, c.y + 54.0f}), 3.0f), 0.8f);   /* (the head) */
+        sui::print(g, "TAPE", juce::Rectangle<float>(80.0f, 12.0f).withCentre({c.x, c.y + 74.0f}), 10.0f, juce::Justification::centred, OLED, 0.3f);
+#elif RPL_GIMMICK == 2
+        /* IN and OUT as two columns of light segments */
+        for (int k = 0; k < 2; k++) {
+            const float x = c.x + (k ? 26.0f : -26.0f), top = r.getY() + 14.0f, bot = r.getBottom() - 30.0f;
+            const int n = 14;
+            const float db = juce::jlimit(0.0f, 1.0f, lv[k] > 1e-5f ? (20.0f * std::log10(lv[k]) + 42.0f) / 42.0f : 0.0f);
+            const float lit = juce::jmax(db, k ? 0.58f : 0.66f);   /* (the preview: a signal playing) */
+            for (int i = 0; i < n; i++) {
+                const float y = bot - (bot - top) * ((float)i + 0.5f) / (float)n;
+                auto seg = chamfer(juce::Rectangle<float>(26.0f, 7.0f).withCentre({x, y}), 2.0f);
+                if ((float)i < lit * (float)n)
+                    glowFill(g, seg, i >= n - 2 ? 1.0f : 0.75f);
+                else
+                    glowStroke(g, seg, 0.7f, 0.3f);
+            }
+            sui::print(g, k ? "OUT" : "IN", juce::Rectangle<float>(50.0f, 12.0f).withCentre({x, bot + 18.0f}), 10.0f, juce::Justification::centred, OLED, 0.2f);
+        }
+        for (int i = 0; i <= 6; i++) {   /* (a scale between them) */
+            const float y = r.getBottom() - 30.0f - (r.getHeight() - 44.0f) * (float)i / 6.0f;
+            g.setColour(holo::GLOW.withAlpha(0.5f));
+            g.fillRect(c.x - 4.0f, y, 8.0f, 1.0f);
+        }
+#elif RPL_GIMMICK == 3
+        /* a small screen: LIFESPAN - how much every repeat has aged, as bars that shrink */
+        auto scr = r.reduced(4.0f, 24.0f);
+        g.setColour(juce::Colour(0xff02070b));
+        g.fillPath(chamfer(scr, 8.0f));
+        glowStroke(g, chamfer(scr, 8.0f), 1.0f, 0.6f);
+        auto in = scr.reduced(10.0f, 8.0f);
+        g.setFont(sui::font(sui::Face::mono, 12.0f));
+        g.setColour(OLED);
+        g.drawText("LIFESPAN", in.removeFromTop(14.0f), juce::Justification::centredLeft, false);
+        const float life = panel.proc.apvts.getRawParameterValue("lifespan")->load();
+        g.setColour(OLED.withAlpha(0.7f));
+        g.drawText(juce::String((int)std::lround(life * 100.0f)) + "%", in.withHeight(14.0f).translated(0.0f, -14.0f), juce::Justification::centredRight, false);
+        auto foot = in.removeFromBottom(14.0f);
+        in.removeFromBottom(4.0f);
+        const int n = 8;
+        for (int i = 0; i < n; i++) {
+            const float w = in.getWidth() / (float)n, h = in.getHeight() * std::pow(0.82f - 0.35f * life, (float)i);
+            auto bar = juce::Rectangle<float>(in.getX() + w * (float)i + 2.0f, in.getBottom() - h, w - 4.0f, h);
+            glowFill(g, chamfer(bar, 1.5f), 0.9f - 0.08f * (float)i);
+        }
+        g.setColour(OLED.withAlpha(0.6f));
+        g.drawText("REPEATS  1 > 8", foot, juce::Justification::centredLeft, false);
+#else
+        /* a radar: every repeat a ring running out and fading */
+        const float R = 74.0f;
+        juce::Path cross;
+        cross.startNewSubPath(c.x - R, c.y), cross.lineTo(c.x + R, c.y);
+        cross.startNewSubPath(c.x, c.y - R), cross.lineTo(c.x, c.y + R);
+        g.setColour(holo::GLOW.withAlpha(0.25f));
+        g.strokePath(cross, juce::PathStrokeType(0.8f));
+        juce::Path outer;
+        outer.addEllipse(c.x - R, c.y - R, 2 * R, 2 * R);
+        glowStroke(g, outer, 1.0f, 0.5f);
+        for (int k = 0; k < 5; k++) {
+            const float rr = R * (0.2f + 0.19f * (float)k);
+            juce::Path ring;
+            ring.addEllipse(c.x - rr, c.y - rr, 2 * rr, 2 * rr);
+            glowStroke(g, ring, 1.2f, 0.95f * std::pow(0.62f, (float)k));
+        }
+        glowFill(g, chamfer(juce::Rectangle<float>(6.0f, 6.0f).withCentre(c), 1.5f), 1.0f);
+#endif
+        scanOver(g, r, (float)getY());
+    }
+
+private:
+    Panel &panel;
+    float turn = 0.6f, lv[2] = {};
+    double last = 0.0;
+};
 } // namespace
 
 /* ======================================================================================= panel === */
@@ -900,6 +1053,7 @@ void Panel::build()
     }
     add<Oled>(*this)->setBounds(OLED_R.toNearestInt());
     add<Encoder>(*this)->setBounds(Knob::boxFor(ENC_AT.x, ENC_AT.y, Encoder::D).toNearestInt());
+    add<Gimmick>(*this)->setBounds(Gimmick::area().toNearestInt());
     add<HoloFx>(*this)->setBounds(0, 0, W, H);   /* (last: over everything) */
 }
 
@@ -1269,18 +1423,6 @@ void Panel::renderBackground(juce::Graphics &g)
         const bool big = k.d > 100.0f;
         sui::print(g, k.name, juce::Rectangle<float>(220.0f, 18.0f).withCentre({k.x, k.y + k.d * 0.5f + (big ? 28.0f : 24.0f)}), big ? 15.5f : 12.5f,
                    juce::Justification::centred, GOLD, 0.1f);
-    }
-    {
-        const juce::Point<float> c(LX[1], ROW1);
-        const float r0 = KD * 0.5f + 9.0f, r1 = KD * 0.5f + 20.0f;
-        juce::Path arc;
-        arc.addCentredArc(c.x, c.y, r1, r1, 0.0f, -0.75f * PI, 0.75f * PI, true);
-        g.setColour(GOLD);
-        g.strokePath(arc, juce::PathStrokeType(1.2f));
-        for (int i = 0; i <= 8; i++) {
-            const float a = -0.75f * PI + 1.5f * PI * (float)i / 8.0f;
-            g.drawLine(c.x + std::sin(a) * r0, c.y - std::cos(a) * r0, c.x + std::sin(a) * r1, c.y - std::cos(a) * r1, 1.2f);
-        }
     }
     /* the toggles' names and positions */
     for (auto &t : TOGGLES) {

@@ -1,3 +1,10 @@
 # Changes
 
 ## Unreleased
+- [major] First release: REPLIKANT, a stereo analog delay pedal in the spirit of the Walrus Audio Meraki - projected as a hologram
+- Two bucket-brigade lines, left and right: the longer the time, the darker and grainier the repeats
+- Analog all the way: a warm input stage, tape saturation with wow, flutter and head bump on every repeat
+- PARALLEL, PING-PONG and SERIES, a quarter, a dotted eighth or an eighth per line, tap tempo or the host's tempo
+- SMOG smears the repeats into a cloud, LIFESPAN lets every repeat age, RAIN breaks them into drops across the stereo field, DUCK makes room while you play
+- FREEZE holds the loop forever; hold TAP / OSC and the lines sing
+- Built as a send effect for D4WN: MIX all the way up gives only the repeats

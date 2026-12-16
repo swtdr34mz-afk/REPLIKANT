@@ -1,0 +1,31 @@
+# HANDOFF – REPLIKANT
+
+Stand: 16.12.2026 · Branch `first-version` (PR mit `hold`) · Engine fertig + 16 Tests grün, GUI als Hologramm.
+
+## Was es ist
+Stereo-Analog-Delay nach Vorbild Walrus Audio Meraki (Red), Blade-Runner-Variante, Standard-Send-Effekt in D4WN.
+Engine (dsp/engine.cpp): zwei BBD-Linien L/R (16384 Stufen je Linie: Bandbreite fällt mit der Zeit, 1200 ms ≈ 2,9 kHz),
+AA- und Rekonstruktionsfilter, Kompander-Decke (tanh), TONE als Tilt (Mitte flach), LFO (MOD, RATE, WAVE sine/square/random,
+PHASE 0/90/180 zwischen den Linien), PATH parallel/ping-pong/serie, DIV je Linie (1/4, 1/8., 1/8), TIME 80–1200 ms,
+SYNC = Host-Tempo in Notenwerten (1/16 … 1/1), Tap im Prozessor (tap(): MOD // TIME bestimmt die Linie).
+Extras: SMOG (4 Allpässe je Linie im Schreibweg, Laufzeit herausgerechnet → Zeiten bleiben exakt), LIFESPAN (pro Durchgang
+dunkler, dünner, Wandern, Flackern, mehr Sättigung), DUCK (Hüllkurve am Eingang), FREEZE (Eingang zu, Schleife verlustfrei),
+OSC (Feedback rampt auf 1,12, tanh begrenzt). MIX: Mitte beide voll, rechts nur Wet (Send). TRAILS beim Bypass.
+Notnetz −0,3 dBFS, NaN → Neustart, Schlaf nach 0,5 s Stille. CPU < 1 % eines Kerns.
+
+## GUI (src/PluginEditor.cpp, src/ui/Holo.h)
+Meraki-Layout: links THE LINES (FEEDBACK L, MIX mit Skala, FEEDBACK R / MOD, TIME, TONE; Kippschalter DIV L, FEEDBACK PATH,
+MOD // TIME, DIV R mit gezeichneten Noten), rechts REPLICANT (Display mit Echo-Scope L/R + PROGRAM-Encoder; SMOG, LIFESPAN,
+DUCK, MOD RATE; WAVE, PHASE, SYNC, TRAILS), unten die Platte mit Auge-Emblem, Schriftzug, BYPASS, FREEZE, TAP / OSC.
+Knöpfe: sr_metal::goldKnob (getraced: Diamant-Rändel, gezahnter Goldring, gedrehte Oberseite). Toms Wunsch 16.12.:
+alles als Hologramm wie die D4WN-Assistentin → holo::face (Hintergrund) und holo::part (Teile): Cyan 0x00D4FF, Kanten hell,
+Scanlines, Bloom, Doppelbild; HoloFx: Lichtband alle 7 s, Glitch alle 8–17 s. Plattenfarben A/B/C (rot/petrol/orange) waren
+die Vorschau davor (RPL_PLATE), im Hologramm egal.
+? und Ko-fi in einer Lücke der oberen Rahmenlinie rechts von REPLICANT.
+
+## Offen
+- Toms Abnahme Look (Hologramm) + Klang mit seinen WAVs (angefragt), dann `hold` weg → 1.0.0 ([major] steht in CHANGES).
+- Homepage: Karte (FX, „in the spirit of the Walrus Audio Meraki“), Manual (tools/manuals/content.py, Slug replikant),
+  TipsText.h danach aus dem Manual erzeugen; Homepage-PR mit hold bis alle Release-Dateien da sind.
+- Mac-App-Icon (swtd-common tools/icon/make_icon.py, Kurzform RPLKNT, eigene Farbe Cyan).
+- D4WN: als Standard-Send einbinden (MIX 100 %).

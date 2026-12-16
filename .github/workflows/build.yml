@@ -118,7 +118,7 @@ jobs:
           if-no-files-found: ignore
 
       - name: auval (macOS)
-        # the AU checked as Logic would (Apple's auval): an effect (aumf), the code Drck, maker Swtd
+        # the AU checked as Logic would (Apple's auval): an effect (aumf), the code Rplk, maker Swtd
         if: runner.os == 'macOS'
         continue-on-error: true
         shell: bash
@@ -126,7 +126,7 @@ jobs:
           mkdir -p ~/Library/Audio/Plug-Ins/Components
           cp -R "build/Replikant_artefacts/Release/AU/REPLIKANT.component" ~/Library/Audio/Plug-Ins/Components/
           killall -9 AudioComponentRegistrar || true
-          auval -v aumf Drck Swtd
+          auval -v aumf Rplk Swtd
 
       - name: package (Windows)
         if: runner.os == 'Windows'
@@ -245,7 +245,7 @@ jobs:
             mkdir -p ~/Library/Audio/Plug-Ins/Components
             cp -R "$d/REPLIKANT.component" ~/Library/Audio/Plug-Ins/Components/
             killall -9 AudioComponentRegistrar 2>/dev/null || true
-            auval -v aufx Drck Swtd
+            auval -v aufx Rplk Swtd
           fi
 
   # a release whose Mac build never got a Mac (GitHub's Macs of that kind all busy): the Mac again, on the other kind

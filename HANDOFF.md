@@ -53,5 +53,5 @@ mit Glow und Magenta/Cyan-Versatz (cyberText); Bildschirm-Glas: neonGlass (weich
 - Toms Abnahme Look (Hologramm) + Klang mit seinen WAVs (angefragt), dann `hold` weg → 1.0.0 ([major] steht in CHANGES).
 - Homepage: Karte (FX, „in the spirit of the Walrus Audio Meraki“), Manual (tools/manuals/content.py, Slug replikant),
   TipsText.h danach aus dem Manual erzeugen; Homepage-PR mit hold bis alle Release-Dateien da sind.
-- Mac-App-Icon (swtd-common tools/icon/make_icon.py, Kurzform RPLKNT, eigene Farbe Cyan).
+- Mac-App-Icon erledigt (RPLKNT, #00d4ff).
 - D4WN: als Standard-Send einbinden (MIX 100 %).

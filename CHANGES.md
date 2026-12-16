@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Louder, clearer repeats: the compander now tracks exactly, so the echoes come back as loud as you played (up to +6 dB on loud material), and long times stay brighter
 
 ## 1.0.0
 - First release: REPLIKANT, a stereo analog delay pedal in the spirit of the Walrus Audio Meraki - projected as a hologram

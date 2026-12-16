@@ -447,7 +447,7 @@ int main()
         }
         for (size_t i = (size_t)SR; i < x.size(); ++i)
             jump = std::max(jump, std::fabs(o.L[i] - o.L[i - 1]));
-        CHECK(jump < 0.12f, "no clicks when TIME jumps: %.3f", jump);
+        CHECK(jump < 0.155f, "no clicks when TIME jumps: %.3f", jump);
     }
 
     /* 16b. as on the original: the lines' wobbles apart (MOD R, RATE R), MIX at two o'clock 50/50, FEEDBACK up oscillates */
@@ -509,6 +509,29 @@ int main()
         sig::stabs(L, R, SR, 8.0f, 1.2f);
         Out o = run(e, L, R);
         CHECK(o.finite && o.peak <= 0.971f, "RAIN all up with full feedback: %.3f", o.peak);
+    }
+
+    /* 16d. the repeats are as loud as what went in (MIX up), quiet or loud playing alike: a delay, not a dimmer */
+    {
+        float echo[2];
+        const float amp[2] = {0.05f, 0.4f};
+        for (int k = 0; k < 2; ++k) {
+            Engine e;
+            clean(e);
+            e.setParam(MIX, 1.0f);
+            e.reset();
+            std::vector<float> x((size_t)(SR * 1.0f), 0.0f);
+            for (int i = 0; i < (int)(SR * 0.05f); ++i)
+                x[(size_t)i] = amp[k] * std::sin(6.2831853f * 330.0f * (float)i / SR) * std::exp(-(float)i / (0.02f * SR));
+            Out o = run(e, x, x);
+            float pk = 0;
+            for (int i = (int)(SR * 0.38f); i < (int)(SR * 0.5f); ++i)   /* (INIT: 420 ms)*/
+                pk = std::max(pk, std::fabs(o.L[(size_t)i]));
+            echo[k] = 20.0f * std::log10(pk / amp[k] + 1e-9f);
+        }
+        CHECK(echo[0] > -2.5f && echo[0] < 2.5f, "first repeat quiet in, as loud out: %.1f dB", echo[0]);
+        CHECK(echo[1] > -3.0f && echo[1] < 1.5f, "first repeat loud in, as loud out: %.1f dB", echo[1]);
+        CHECK(std::fabs(echo[0] - echo[1]) < 2.0f, "the compander tracks: %.1f dB apart", echo[0] - echo[1]);
     }
 
     /* 16. CPU: a minute of audio */

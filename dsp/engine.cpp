@@ -157,7 +157,7 @@ struct Allpass {   /* Schroeder: with g = 0 a plain delay, so SMOG off changes n
 
 /* one bucket-brigade line: the buffer, the clock's filters, the compander, the aging and the diffusers */
 struct Line {
-    std::vector<float> b;
+    std::vector<float> b, g;   /* the signal, and the compressor's gain that went in with it */
     int w = 0, mask = 0;
     Svf aa, recon;              /* before and after the chips: the lower the clock, the darker */
     OnePole tilt, hp, age;      /* TONE, the low cut (LIFESPAN raises it), LIFESPAN's own darkening */
@@ -178,6 +178,7 @@ struct Line {
         while (s < n)
             s <<= 1;
         b.assign((size_t)s, 0.0f);
+        g.assign((size_t)s, 1.0f);
         mask = s - 1;
         apSum = 0;
         for (int k = 0; k < NAP; ++k) {
@@ -189,6 +190,7 @@ struct Line {
     void clear()
     {
         std::fill(b.begin(), b.end(), 0.0f);
+        std::fill(g.begin(), g.end(), 1.0f);
         w = 0;
         aa.clear(), recon.clear(), tilt.clear(), hp.clear(), age.clear();
         emph.clear(), deemph.clear(), bump1.clear(), bump2.clear();
@@ -208,9 +210,11 @@ struct Line {
         const float c1 = 0.5f * (y2 - y0), c2 = y0 - 2.5f * y1 + 2.0f * y2 - 0.5f * y3, c3 = 0.5f * (y3 - y0) + 1.5f * (y1 - y2);
         return ((c3 * f + c2) * f + c1) * f + y1;
     }
-    void write(float x)
+    float gainAt(float delay) const { return g[(size_t)(((int)std::lround((float)w - delay)) & mask)]; }
+    void write(float x, float gain)
     {
         b[(size_t)w] = x;
+        g[(size_t)w] = gain;
         w = (w + 1) & mask;
     }
 };
@@ -319,7 +323,7 @@ struct Engine::Impl {
             targetD[s] = std::max(8.0f, Ts * sr - (float)l.apSum);
             /* the clock: the chips pass half of it, the filters round them sit a little under that */
             const float fclk = STAGES / (2.0f * Ts);
-            const float fc = std::min(9500.0f, 0.42f * fclk);
+            const float fc = clampf(0.5f * fclk, 5200.0f, 11500.0f);   /* (never duller than a warm digital delay) */
             l.aa.set(fc, 0.62f, sr);
             l.recon.set(fc * 1.08f, 0.54f, sr);
             l.hp.set(38.0f + 260.0f * life * life, sr);
@@ -454,13 +458,16 @@ struct Engine::Impl {
                 const float depth = depthSm[s] * depthSm[s] * (1.0f - frzSm);
                 const float modS = depth * (0.0025f * sr + 0.006f * l.D) * lfoOut[s] + wanderAmt[s] * l.wander * (1.0f - frzSm)
                                  + wf * (1.0f - frzSm);
-                const float r = l.read(std::max(4.0f, l.D + modS));
+                const float rd = std::max(4.0f, l.D + modS);
+                const float r = l.read(rd);
                 l.yRaw = r;
                 float rc = l.recon.lp(r);
                 {   /* the compander's expander: the chips' signal stretched back (and their hiss pushed down in the gaps) */
                     const float a = std::fabs(rc);
                     eEnv[s] += (a - eEnv[s]) * (a > eEnv[s] ? cA : cR);
-                    rc *= clampf(eEnv[s] / CREF, 0.25f, 4.0f) * (1.0f - frzSm) + frzSm;   /* (below a quarter: linear, the exact inverse of the compressor's floor) */
+                    const float gWas = l.gainAt(rd);   /* (the gain the signal went in with: the expander undoes exactly that) */
+                    const float track = std::sqrt(clampf(eEnv[s] / CREF, 0.25f, 4.0f) * gWas);   /* (a real NE570 follows a little late: a hint of breathing) */
+                    rc *= clampf(track, 0.85f, 1.15f) / gWas;
                 }
                 rc = tape(l, rc);
                 const float lo = l.tilt.lp(rc);
@@ -535,7 +542,8 @@ struct Engine::Impl {
                 const float aw = std::fabs(w[s]);
                 cEnv[s] += (aw - cEnv[s]) * (aw > cEnv[s] ? cA : cR);
                 const float gc = std::sqrt(CREF / clampf(cEnv[s], CREF / 16.0f, CREF * 16.0f));   /* (2:1 between -24 and +24 dB round CREF) */
-                float v = w[s] * (gc + (1.0f - gc) * frzSm) + noiseAmt * rng.next() * std::min(1.0f, (env + l.pk) * 30.0f);   /* (hiss only while something plays: silence sleeps) */
+                const float gIn = gc + (1.0f - gc) * frzSm;
+                float v = w[s] * gIn + noiseAmt * rng.next() * std::min(1.0f, (env + l.pk) * 30.0f);   /* (hiss only while something plays: silence sleeps) */
                 const float sat = ftanh(0.85f * lifeDrive * v) / (0.85f * lifeDrive);
                 v = l.aa.lp(sat);
                 if (clockInc[s] < 0.9f) {   /* the chips take a sample at their clock: a little grit at long times */
@@ -556,7 +564,7 @@ struct Engine::Impl {
                 v = w[s] + (v - w[s]) * (1.0f - frzSm);   /* frozen: the loop passes unchanged */
                 for (int k = 0; k < NAP; ++k)
                     v = l.ap[k].run(v, ap_g);
-                l.write(v);
+                l.write(v, gIn);
             }
 
             /* DUCK, MIX, the bypass */
@@ -566,7 +574,7 @@ struct Engine::Impl {
             /* (as on the original: 50/50 at about two o'clock; all the way up only the repeats) */
             const float dryMix = std::min(1.0f, (1.0f - mixSm) / 0.33f), wetMix = std::min(1.0f, mixSm / 0.67f);
             const float dryG = 1.0f + (dryMix - 1.0f) * onSm;
-            const float wetG = 0.92f * wetMix * duckG * (trails ? 1.0f : onSm);
+            const float wetG = 1.18f * wetMix * duckG * (trails ? 1.0f : onSm);
             const float keep = 1.0f - 0.65f * rainSm;
             float ol = dryG * xl + wetG * (ln[0].y * keep + rainOut[0] * rainSm), orr = dryG * xr + wetG * (ln[1].y * keep + rainOut[1] * rainSm);
             for (float *o : {&ol, &orr}) {

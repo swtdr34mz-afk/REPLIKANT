@@ -1,6 +1,7 @@
 # Changes
 
 ## Unreleased
+- Windows: no longer needs the Visual C++ runtime installed – fixes the plugin not showing up in some DAWs (e.g. Ableton Live on Windows 10). <!-- no-announce -->
 
 ## 1.0.1
 - Louder, clearer repeats: the compander now tracks exactly, so the echoes come back as loud as you played (up to +6 dB on loud material), and long times stay brighter

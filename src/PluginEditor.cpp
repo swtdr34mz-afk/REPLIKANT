@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: MPL-2.0
  * Copyright (C) 2026 swtdr34mz (REPLIKANT) */
 #include "PluginEditor.h"
+#include "SwtdGesture.h"
 #include "SwtdMidiLearn.h"
 #include "SwtdPresets.h"
 #include "WindowMath.h"
@@ -337,18 +338,18 @@ public:
     void begin()
     {
         if (auto *p = current())
-            p->beginChangeGesture();
+            swtd::gestureBegin(p);
         if (both())
             if (auto *r = panel.param(rightOf(index)))
-                r->beginChangeGesture();
+                swtd::gestureBegin(r);
     }
     void end()
     {
         if (auto *p = current())
-            p->endChangeGesture();
+            swtd::gestureEnd(p);
         if (both())
             if (auto *r = panel.param(rightOf(index)))
-                r->endChangeGesture();
+                swtd::gestureEnd(r);
     }
     void mouseDown(const juce::MouseEvent &e) override
     {
@@ -456,9 +457,9 @@ public:
         k = juce::jlimit(0, positions - 1, k);
         for (auto *p : {target(), rightOf(index) >= 0 && edit() == 0 ? panel.param(rightOf(index)) : nullptr})
             if (p) {
-                p->beginChangeGesture();
+                swtd::gestureBegin(p);
                 p->setValueNotifyingHost(p->convertTo0to1((float)k));
-                p->endChangeGesture();
+                swtd::gestureEnd(p);
             }
         panel.touch(rightOf(index) >= 0 && edit() == 2 ? rightOf(index) : index);
     }
@@ -486,7 +487,7 @@ public:
         else
             set(e.position.y < (float)getHeight() * 0.5f ? (c == 0 ? 2 : c - 1) : (c == 2 ? 0 : c + 1));
     }
-    void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override { set(current() + (w.deltaY > 0 ? -1 : 1)); }
+    void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override { set(current() + ((-swtd::wheelSteps(this, w)))); }
     swtd::Found tip() const { return {target(), name}; }
 
 private:
@@ -568,9 +569,9 @@ public:
             panel.touch(TIMEL);
             startTimer(450);   /* (held longer: OSC) */
         } else {
-            prmp->beginChangeGesture();
+            swtd::gestureBegin(prmp);
             prmp->setValueNotifyingHost(prmp->getValue() > 0.5f ? 0.0f : 1.0f);
-            prmp->endChangeGesture();
+            swtd::gestureEnd(prmp);
             panel.touch(kind == bypass ? ON : FREEZE);
         }
         repaint();
@@ -579,9 +580,9 @@ public:
     {
         stopTimer();
         if (down && prmp) {
-            prmp->beginChangeGesture();
+            swtd::gestureBegin(prmp);
             prmp->setValueNotifyingHost(1.0f);
-            prmp->endChangeGesture();
+            swtd::gestureEnd(prmp);
             panel.touch(OSC);
         }
     }
@@ -592,9 +593,9 @@ public:
         down = false;
         stopTimer();
         if (kind == tapOsc && prmp && prmp->getValue() > 0.5f) {
-            prmp->beginChangeGesture();
+            swtd::gestureBegin(prmp);
             prmp->setValueNotifyingHost(0.0f);
-            prmp->endChangeGesture();
+            swtd::gestureEnd(prmp);
         }
         repaint();
     }
@@ -687,7 +688,7 @@ public:
         if (e.mouseWasClicked() && !e.mods.isPopupMenu())
             panel.programMenu();
     }
-    void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override { go(w.deltaY > 0 ? 1 : -1); }
+    void mouseWheelMove(const juce::MouseEvent &, const juce::MouseWheelDetails &w) override { go(swtd::wheelSteps(this, w)); }
     void go(int k)
     {
         turn += 0.45f * (float)k;

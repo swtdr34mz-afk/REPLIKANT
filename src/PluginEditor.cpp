@@ -1580,4 +1580,13 @@ void ReplEditor::resized()
     winsize::remember("REPLIKANT", (double)s);
 }
 
-juce::AudioProcessorEditor *ReplProcessor::createEditor() { return new ReplEditor(*this); }
+namespace { struct UiKeep {
+    juce::SharedResourcePointer<sui::Resources> r0;
+};
+
+} // namespace
+
+juce::AudioProcessorEditor *ReplProcessor::createEditor() {
+    /* the drawn panel (knobs, keys, textures) kept while the plugin is loaded, not only while a window is open:
+       closing and opening the editor draws nothing again (freed with this instance, on the message thread) */
+    if (!uiKeep) uiKeep = std::make_shared<UiKeep>(); return new ReplEditor(*this); }

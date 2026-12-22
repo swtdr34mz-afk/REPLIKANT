@@ -171,7 +171,7 @@ struct Line {
     /* the analog flavour: the tape stage on the way out (pre-/de-emphasis round a saturation with a memory, the
        head's bass bump), wow and flutter, the chips' sample-and-hold at their clock */
     OnePole emph, deemph, bump1, bump2;
-    float hyst = 0, wowPh = 0, flPh = 0, shPh = 0, shVal = 0;
+    float hyst = 0, wowPh = 0, flPh = 0;
     void init(int n, float sr, int side)
     {
         int s = 1;
@@ -194,7 +194,7 @@ struct Line {
         w = 0;
         aa.clear(), recon.clear(), tilt.clear(), hp.clear(), age.clear();
         emph.clear(), deemph.clear(), bump1.clear(), bump2.clear();
-        hyst = shVal = 0;
+        hyst = 0;
         for (auto &a : ap)
             a.clear();
         y = yRaw = 0;
@@ -242,7 +242,7 @@ struct Engine::Impl {
     float targetD[2] = {}, lineT[2] = {420, 420};
     float fbk[2] = {}, depthS = 0, rateHz[2] = {1, 1}, ap_g = 0, gl = 1, gh = 1, lifeDrive = 1, lifeMix = 0, noiseAmt = 0;
     float flickAmt = 0, wanderAmt[2] = {};
-    float clockInc[2] = {1, 1}, tapeDrive = 1.6f, hystA = 1, wowA = 0, flA = 0;
+    float tapeDrive = 1.6f, hystA = 1, wowA = 0, flA = 0;
     float glideA = 0, wanderA = 0, flickA = 0;
 
     /* smoothed */
@@ -333,8 +333,7 @@ struct Engine::Impl {
             l.deemph.set(2800.0f, sr);
             l.bump1.set(95.0f, sr);
             l.bump2.set(42.0f, sr);
-            clockInc[s] = fclk / sr;
-            fbk[s] = 1.1f * std::pow(p[s == 0 ? FBL : FBR], 0.85f);   /* (all the way up: it runs into oscillation, as the original does) */
+            { const float f = p[s == 0 ? FBL : FBR]; fbk[s] = 1.1f * std::pow(f, 0.85f) + 0.08f * std::pow(f, 6.0f); }   /* (the last few degrees tip over into runaway; the rest as before) */   /* (all the way up: it runs into oscillation, as the original does) */
             wanderAmt[s] = life * (0.0008f * sr + 0.004f * Ts * sr);
         }
         const float t = (p[TONE] - 0.5f) * 2.0f;
@@ -511,7 +510,7 @@ struct Engine::Impl {
             }
 
             /* the paths */
-            const float fbBase[2] = {fbk[0] + (1.12f - fbk[0]) * oscSm, fbk[1] + (1.12f - fbk[1]) * oscSm};
+            const float fbBase[2] = {fbk[0] + (1.8f - fbk[0]) * oscSm, fbk[1] + (1.8f - fbk[1]) * oscSm};
             float fb[2];
             for (int s = 0; s < 2; ++s)
                 fb[s] = fbBase[s] + (1.0f - fbBase[s]) * frzSm;
@@ -546,14 +545,7 @@ struct Engine::Impl {
                 float v = w[s] * gIn + noiseAmt * rng.next() * std::min(1.0f, (env + l.pk) * 30.0f);   /* (hiss only while something plays: silence sleeps) */
                 const float sat = ftanh(0.85f * lifeDrive * v) / (0.85f * lifeDrive);
                 v = l.aa.lp(sat);
-                if (clockInc[s] < 0.9f) {   /* the chips take a sample at their clock: a little grit at long times */
-                    l.shPh += clockInc[s];
-                    if (l.shPh >= 1.0f) {
-                        l.shPh -= 1.0f;
-                        l.shVal = v;
-                    }
-                    v = l.shVal;
-                }
+                /* (no sample-and-hold at the chips' clock: at long times it folded the highs back as inharmonic hash) */
                 const float aged = l.age.lp(v);
                 v += (aged - v) * lifeMix;
                 v = l.hp.hp(v);

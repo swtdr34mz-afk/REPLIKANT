@@ -1,6 +1,9 @@
 # Changes
 
 ## Unreleased
+- Cleaner long delays: high notes no longer fold back as a metallic hash at long times
+- OSC really sings now: hold it and the lines build up to a full self-oscillation within a few seconds
+- FEEDBACK all the way up tips over into runaway like the original; the rest of the knob is unchanged
 
 ## 1.3
 - Fix: knobs and the mouse wheel send the DAW one clean automation move each (no stuck touch, no jagged curve); trackpad scrolling no longer races; the phone remote keeps the order of quick moves. <!-- no-announce -->

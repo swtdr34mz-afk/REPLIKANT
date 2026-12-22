@@ -534,6 +534,48 @@ int main()
         CHECK(std::fabs(echo[0] - echo[1]) < 2.0f, "the compander tracks: %.1f dB apart", echo[0] - echo[1]);
     }
 
+    /* 16e. long times stay clean: a high tone in comes out as that tone, nothing folded down into the lows */
+    {
+        Engine e;
+        clean(e);
+        e.setParam(TIMEL, 1100.0f), e.setParam(TIMER, 1100.0f);
+        e.reset();
+        std::vector<float> x((size_t)(SR * 3.0f));
+        for (size_t i = 0; i < x.size(); ++i)
+            x[i] = 0.3f * std::sin(6.2831853f * 7000.0f * (float)i / SR);
+        Out o = run(e, x, x);
+        double lo = 0, all = 0, lp[4] = {};
+        const double a = 1.0 - std::exp(-6.2831853 * 1000.0 / SR);   /* (four poles at 1 kHz: the tone itself is gone) */
+        for (size_t i = (size_t)(SR * 1.5f); i < x.size(); ++i) {
+            double y = o.L[i];
+            for (double &s : lp)
+                y = (s += (y - s) * a);
+            lo += y * y, all += (double)o.L[i] * o.L[i];
+        }
+        CHECK(lo < 0.03 * all + 1e-9, "no aliasing at long times: %.1f dB of lows", 10.0 * std::log10(lo / (all + 1e-20)));
+    }
+
+    /* 16f. OSC held: the lines sing up within seconds (as on the original), and stay bounded */
+    {
+        Engine e;
+        e.prepare(SR, 512);
+        float v[NPARAMS];
+        presetValues(0, v);
+        setAll(e, v);
+        e.reset();
+        std::vector<float> x((size_t)(SR * 4.0f), 0.0f), L(x.size()), R(x.size());
+        for (int i = 0; i < (int)(SR * 0.15f); ++i)
+            x[(size_t)i] = 0.2f * std::sin(6.2831853f * 330.0f * (float)i / SR) * std::exp(-(float)i / (0.05f * SR));
+        for (size_t i = 0; i < x.size(); i += 256) {
+            e.setParam(OSC, i > (size_t)(SR * 0.3f) ? 1.0f : 0.0f);
+            e.process(x.data() + i, x.data() + i, L.data() + i, R.data() + i, (int)std::min<size_t>(256, x.size() - i));
+        }
+        const float r = rms(L, (size_t)(SR * 3.0f));
+        float pk = 0;
+        for (float s : L) pk = std::max(pk, std::fabs(s));
+        CHECK(r > 0.06f && pk < 0.98f, "OSC sings up: %.1f dBFS after 3 s, peak %.2f", 20.0f * std::log10(r), pk);
+    }
+
     /* 16. CPU: a minute of audio */
     {
         Engine e;

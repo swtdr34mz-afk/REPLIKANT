@@ -12,6 +12,7 @@
 #include "BinaryData.h"
 #include <array>
 #include <map>
+#include "SwtdPicture.h"
 
 using namespace rpl;
 using Panel = ReplPanel;
@@ -1457,7 +1458,7 @@ void Panel::renderBackground(juce::Graphics &g)
     vertical("EXP / TAP", FRAME.getRight(), 482.0f, false);
     sui::print(g, "RIGHT CLICK: MIDI LEARN", juce::Rectangle<float>(300.0f, 12.0f).withCentre({270.0f, FRAME.getBottom()}), 9.5f, juce::Justification::centred, GOLD_DIM, 0.12f);
     {
-        auto tag = juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize);
+        auto tag = swtd::soft(juce::ImageCache::getFromMemory(BinaryData::swtdr34mztag_png, BinaryData::swtdr34mztag_pngSize));
         if (tag.isValid()) {
             g.setOpacity(0.85f);
             g.drawImage(tag, juce::Rectangle<float>(140.0f, 22.0f).withCentre({1225.0f, FRAME.getBottom()}), juce::RectanglePlacement::centred);
